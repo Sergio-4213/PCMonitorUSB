@@ -77,3 +77,19 @@ The allowlist rejected examples containing PowerShell, CMD arguments, path trave
 - A process that already has administrator access can control or replace other administrator-level software; this is outside the application's security boundary.
 - Physical USB debugging must remain trusted. Revoke old debugging authorizations from Android Developer options if the PC or phone changes owner.
 - No test can guarantee that compromise is impossible; the results apply to the reviewed source and generated 2.3.2 artifacts.
+
+## PCMonitorOS 2.4.0 (2026-12-15)
+
+- API inalterada: Kestrel só em `127.0.0.1`, token aleatório por execução, entregue pelo ADB e nunca
+  gravado no Android; comandos continuam por lista de permissões (sem CMD/PowerShell arbitrário).
+- Modo dedicado alternável somente pelo dono (PIN) ou pelo ADB: o `ProvisionReceiver` exige
+  `android.permission.DUMP`, que o shell do ADB possui e apps comuns não conseguem obter.
+- PIN administrativo guardado apenas como hash PBKDF2-HMAC-SHA1 (12 000 iterações, salt de 16 bytes),
+  comparação em tempo constante, bloqueio crescente (30 s → 15 min) após 5 erros.
+- Registros do painel ficam só em memória (sem flash, sem dados pessoais).
+- Chave de assinatura release fora do repositório (`%LOCALAPPDATA%\PCMonitorUSB\signing`), senha aleatória,
+  nunca exibida; `dist/` ignorado pelo Git.
+- Nenhuma proteção do Windows (Defender, Acesso Controlado a Pastas, Controle de Aplicativos, UAC, firewall)
+  foi desativada. Nenhum ADB por TCP/IP foi habilitado. Knox Guard, SecProtect e SysScope foram preservados.
+- Downloads usados no ambiente de build verificados: Gradle 8.7 (SHA-256 oficial), Android cmdline-tools 19
+  (SHA-1 do repositório oficial do Google), Git/.NET/JDK via winget (hash do instalador verificado).
