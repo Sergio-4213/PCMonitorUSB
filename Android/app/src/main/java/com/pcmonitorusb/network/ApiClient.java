@@ -1,5 +1,6 @@
 package com.pcmonitorusb.network;
 
+import com.pcmonitorusb.model.MediaState;
 import com.pcmonitorusb.model.PanelConfig;
 import com.pcmonitorusb.model.StatsSnapshot;
 
@@ -8,6 +9,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -18,6 +20,7 @@ import java.nio.charset.StandardCharsets;
 
 public final class ApiClient {
     private static final int MAX_RESPONSE_CHARS = 131072;
+    private static final int MAX_ART_BYTES = 3 * 1024 * 1024;
     private volatile int port;
     private volatile String token;
 
@@ -113,7 +116,7 @@ public final class ApiClient {
                 if (item == null) continue;
                 String id = item.optString("id", "");
                 if (id.length() == 0) continue;
-                config.buttons.add(new PanelConfig.PanelButton(id, item.optString("label", id), item.optString("icon", ""), item.optBoolean("available", true)));
+                config.buttons.add(new PanelConfig.PanelButton(id, item.optString("label", id), item.optString("icon", ""), item.optBoolean("available", true), item.optBoolean("custom", id.startsWith("custom_"))));
             }
         }
         return config;
@@ -128,6 +131,102 @@ public final class ApiClient {
         } catch (Exception ignored) {
             return false;
         }
+    }
+
+    /** @return null when the server predates the media API (HTTP 404). */
+    public MediaState fetchMedia() throws IOException, JSONException {
+        String text;
+        try {
+            text = request("GET", "/api/media", null);
+        } catch (NotFound missing) {
+            MediaState old = new MediaState();
+            old.supported = false;
+            return old;
+        }
+        JSONObject root = new JSONObject(text);
+        MediaState state = new MediaState();
+        state.supported = true;
+        state.available = root.optBoolean("available", false);
+        state.hasSession = root.optBoolean("hasSession", false);
+        state.title = string(root, "title");
+        state.artist = string(root, "artist");
+        state.album = string(root, "album");
+        state.app = string(root, "app");
+        state.status = root.optString("status", "none");
+        state.position = number(root, "position");
+        state.duration = number(root, "duration");
+        state.canPlayPause = root.optBoolean("canPlayPause", true);
+        state.canNext = root.optBoolean("canNext", true);
+        state.canPrevious = root.optBoolean("canPrevious", true);
+        state.artId = string(root, "artId");
+        state.volume = root.isNull("volume") ? -1 : root.optInt("volume", -1);
+        state.muted = root.optBoolean("muted", false);
+        return state;
+    }
+
+    /** Album art bytes (JPEG/PNG), at most 3 MB; null when there is none. */
+    public byte[] fetchMediaArt(String artId) {
+        HttpURLConnection connection = null;
+        try {
+            URL url = new URL("http://127.0.0.1:" + port + "/api/media/art?id=" + java.net.URLEncoder.encode(artId, "UTF-8"));
+            connection = (HttpURLConnection) url.openConnection();
+            connection.setConnectTimeout(900);
+            connection.setReadTimeout(3000);
+            connection.setUseCaches(false);
+            if (token.length() > 0) connection.setRequestProperty("X-PCMonitor-Token", token);
+            if (connection.getResponseCode() != 200) return null;
+            try (InputStream input = connection.getInputStream()) {
+                ByteArrayOutputStream output = new ByteArrayOutputStream(64 * 1024);
+                byte[] buffer = new byte[16 * 1024];
+                int read;
+                while ((read = input.read(buffer)) >= 0) {
+                    if (output.size() + read > MAX_ART_BYTES) return null;
+                    output.write(buffer, 0, read);
+                }
+                return output.toByteArray();
+            }
+        } catch (IOException ignored) {
+            return null;
+        } finally {
+            if (connection != null) connection.disconnect();
+        }
+    }
+
+    public boolean mediaControl(String action) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("action", action);
+            request("POST", "/api/media/control", body.toString());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public boolean setVolume(int level) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("level", Math.max(0, Math.min(100, level)));
+            request("POST", "/api/media/volume", body.toString());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    public boolean setMuted(boolean muted) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("muted", muted);
+            request("POST", "/api/media/volume", body.toString());
+            return true;
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static final class NotFound extends IOException {
+        NotFound() { super("HTTP 404"); }
     }
 
     private String request(String method, String path, String body) throws IOException {
@@ -153,6 +252,7 @@ public final class ApiClient {
             int code = connection.getResponseCode();
             InputStream stream = code >= 200 && code < 300 ? connection.getInputStream() : connection.getErrorStream();
             String response = readLimited(stream);
+            if (code == 404) throw new NotFound();
             if (code < 200 || code >= 300) throw new IOException("HTTP " + code);
             return response;
         } finally {
@@ -172,6 +272,10 @@ public final class ApiClient {
             }
         }
         return builder.toString();
+    }
+
+    private static String string(JSONObject object, String key) {
+        return object.isNull(key) ? "" : object.optString(key, "");
     }
 
     private static double number(JSONObject object, String key) {

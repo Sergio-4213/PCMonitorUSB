@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <!-- System font families only (Roboto variants available since Android 5): no bundled font files. -->
     <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
-        <item name="android:fontFamily">sans</item>
+        <item name="android:fontFamily">sans-serif</item>
         <item name="android:windowActionModeOverlay">true</item>
         <item name="android:windowNoTitle">true</item>
         <item name="android:colorAccent">@color/normal</item>
@@ -14,47 +15,106 @@
         <item name="android:tag">theme_accent</item>
         <item name="android:textColor">@color/accent</item>
         <item name="android:textSize">13sp</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
         <item name="android:textStyle">bold</item>
-        <item name="android:letterSpacing">0.08</item>
+        <item name="android:letterSpacing">0.1</item>
     </style>
 
+    <!-- Big live numbers: tabular digits so values do not "jump" sideways while updating. -->
     <style name="MetricLarge">
         <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">30sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:fontFamily">sans</item>
+        <item name="android:textSize">32sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
     <style name="MetricSmall">
         <item name="android:textColor">@color/text_secondary</item>
         <item name="android:textSize">14sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
     </style>
 
-    <style name="PanelButton">
-        <item name="android:layout_width">0dp</item>
-        <item name="android:layout_height">54dp</item>
-        <item name="android:layout_columnWeight">1</item>
-        <item name="android:layout_margin">3dp</item>
-        <item name="android:background">@drawable/button_background</item>
+    <style name="ModeTab">
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/mode_unselected</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.12</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
+
+    <style name="DeckTool">
+        <item name="android:layout_height">match_parent</item>
+        <item name="android:background">@drawable/mode_unselected</item>
+        <item name="android:minHeight">0dp</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:padding">0dp</item>
         <item name="android:textColor">@color/text_primary</item>
         <item name="android:textSize">11sp</item>
-        <item name="android:textStyle">bold</item>
-        <item name="android:minWidth">0dp</item>
-        <item name="android:minHeight">0dp</item>
-        <item name="android:padding">3dp</item>
-    </style>
-
-    <style name="ControlSummaryTitle">
-        <item name="android:tag">theme_accent</item>
-        <item name="android:textColor">@color/text_secondary</item>
-        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
         <item name="android:textStyle">bold</item>
         <item name="android:letterSpacing">0.08</item>
+        <item name="android:stateListAnimator">@null</item>
     </style>
 
-    <style name="ControlSummaryValue">
-        <item name="android:textColor">@color/text_primary</item>
-        <item name="android:textSize">18sp</item>
+    <style name="DeckStatus">
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+    </style>
+
+    <style name="MediaApp">
+        <item name="android:tag">theme_accent</item>
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">sans-serif-condensed</item>
         <item name="android:textStyle">bold</item>
+        <item name="android:letterSpacing">0.14</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="MediaTitle">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:textSize">22sp</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="MediaArtist">
+        <item name="android:textColor">@color/text_primary</item>
+        <item name="android:alpha">0.78</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="MediaAlbum">
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:maxLines">2</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <style name="MediaTime">
+        <item name="android:textColor">@color/text_secondary</item>
+        <item name="android:textSize">12sp</item>
+        <item name="android:fontFeatureSettings">tnum</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <style name="MediaButton">
+        <item name="android:layout_width">52dp</item>
+        <item name="android:layout_height">52dp</item>
+        <item name="android:padding">14dp</item>
+        <item name="android:scaleType">fitCenter</item>
+        <item name="android:background">@drawable/mode_unselected</item>
     </style>
 </resources>

@@ -24,11 +24,12 @@ import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
 import android.widget.Button;
-import android.widget.GridLayout;
 import android.widget.PopupMenu;
-import android.widget.Space;
 import android.widget.TextView;
 
+import com.pcmonitorusb.deck.DeckController;
+import com.pcmonitorusb.media.MediaController;
+import com.pcmonitorusb.model.MediaState;
 import com.pcmonitorusb.model.PanelConfig;
 import com.pcmonitorusb.model.StatsSnapshot;
 import com.pcmonitorusb.network.ApiClient;
@@ -41,15 +42,13 @@ import com.pcmonitorusb.os.PanelSession;
 import com.pcmonitorusb.theme.AccentPalette;
 import com.pcmonitorusb.theme.PanelTheme;
 
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.List;
 import java.util.Locale;
-import java.util.Map;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-public final class MainActivity extends Activity implements AdminPanel.Host, BatteryMonitor.Listener, PanelSession.Receiver {
+public final class MainActivity extends Activity implements AdminPanel.Host, BatteryMonitor.Listener, PanelSession.Receiver,
+        DeckController.Host, MediaController.Host {
     private static final String LOG_TAG = "PCMonitorUSB";
     private static final String DISPLAY_PREFS = "display";
     private static final long ADMIN_HOLD_MS = 3000;
@@ -64,10 +63,11 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
     private static final int COLOR_SECONDARY = Color.rgb(169, 175, 184);
     private static final long PROTECTION_INTERVAL_MS = 10 * 60 * 1000L;
     private static final String WAKE_PREFS = "wake_on_lan";
+    private static final int MODE_MONITOR = 0, MODE_MEDIA = 1, MODE_DECK = 2;
+    private static final long MEDIA_POLL_MS = 1000;
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private final ScheduledThreadPoolExecutor worker = new ScheduledThreadPoolExecutor(1);
-    private final Map<String, Button> commandButtons = new HashMap<>();
     private ApiClient api;
     private volatile PanelConfig panelConfig = new PanelConfig();
     private volatile StatsSnapshot lastStats;
@@ -75,7 +75,10 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
     private volatile int consecutiveFailures;
     private volatile long lastConfigFetch;
     private volatile long lastSuccess;
-    private boolean controlMode;
+    private volatile long lastMediaFetch;
+    private volatile int mode = MODE_MONITOR;
+    private DeckController deck;
+    private MediaController media;
     private AccentPalette accentPalette;
     private PanelTheme panelTheme;
     private boolean protectionEnabled;
@@ -84,7 +87,8 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
     private String clockPattern = "HH:mm:ss";
     private View root;
     private View monitorContent;
-    private View controlPanel;
+    private View mediaPanel;
+    private View deckPanel;
     private View modeBar;
     private View wakePanel;
     private View sensorArea;
@@ -96,7 +100,6 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
     private View networkGroup;
     private View diskGroup;
     private View fpsGroup;
-    private GridLayout buttonGrid;
     private TextView connectionStatus;
     private TextView clockValue;
     private TextView message;
@@ -121,15 +124,9 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
     private TextView diskActivity;
     private TextView diskUsage;
     private TextView fpsValue;
-    private TextView controlCpuValue;
-    private TextView controlGpuValue;
-    private TextView controlCpuDetails;
-    private TextView controlGpuDetails;
-    private TextView controlRamValue;
-    private TextView controlVramValue;
-    private TextView controlFpsValue;
     private Button modeMonitor;
-    private Button modeControl;
+    private Button modeMedia;
+    private Button modeDeck;
     private Button wakeButton;
     private TextView wakeComputer;
     private TextView wakeStatus;
@@ -168,6 +165,11 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
                     lastConfigFetch = now;
                 }
                 lastStats = stats;
+                int currentMode = mode;
+                if (currentMode != MODE_MONITOR && now - lastMediaFetch >= MEDIA_POLL_MS) {
+                    lastMediaFetch = now;
+                    media.poll(currentMode == MODE_MEDIA);
+                }
                 if (!connectedState) EventLog.add("Conectado ao servidor por USB");
                 connectedState = true;
                 consecutiveFailures = 0;
@@ -247,7 +249,10 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         SharedPreferences display = getSharedPreferences(DISPLAY_PREFS, MODE_PRIVATE);
         userBrightness = display.getFloat("brightness", -1f);
         protectionEnabled = display.getBoolean("protection", dedicated);
+        mode = display.getInt("mode", MODE_MONITOR);
         adminPanel = new AdminPanel(this, this);
+        deck = new DeckController(this, this);
+        media = new MediaController(this, this);
         battery = new BatteryMonitor(this, this);
         applyKioskWindow();
         bindLayout();
@@ -469,7 +474,8 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         panelTheme = null;
         root = findViewById(R.id.root);
         monitorContent = findViewById(R.id.monitor_content);
-        controlPanel = findViewById(R.id.control_panel);
+        mediaPanel = findViewById(R.id.media_panel);
+        deckPanel = findViewById(R.id.deck_panel);
         modeBar = findViewById(R.id.mode_bar);
         wakePanel = findViewById(R.id.wake_panel);
         sensorArea = findViewById(R.id.sensor_area);
@@ -481,7 +487,6 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         networkGroup = findViewById(R.id.network_group);
         diskGroup = findViewById(R.id.disk_group);
         fpsGroup = findViewById(R.id.fps_group);
-        buttonGrid = findViewById(R.id.button_grid);
         clockValue = findViewById(R.id.clock_value);
         connectionStatus = findViewById(R.id.connection_status);
         message = findViewById(R.id.message);
@@ -506,21 +511,19 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         diskActivity = findViewById(R.id.disk_activity);
         diskUsage = findViewById(R.id.disk_usage);
         fpsValue = findViewById(R.id.fps_value);
-        controlCpuValue = findViewById(R.id.control_cpu_value);
-        controlGpuValue = findViewById(R.id.control_gpu_value);
-        controlCpuDetails = findViewById(R.id.control_cpu_details);
-        controlGpuDetails = findViewById(R.id.control_gpu_details);
-        controlRamValue = findViewById(R.id.control_ram_value);
-        controlVramValue = findViewById(R.id.control_vram_value);
-        controlFpsValue = findViewById(R.id.control_fps_value);
+
         modeMonitor = findViewById(R.id.mode_monitor);
-        modeControl = findViewById(R.id.mode_control);
+        modeMedia = findViewById(R.id.mode_media);
+        modeDeck = findViewById(R.id.mode_deck);
         wakeButton = findViewById(R.id.wake_button);
         wakeComputer = findViewById(R.id.wake_computer);
         wakeStatus = findViewById(R.id.wake_status);
         updateClock();
-        modeMonitor.setOnClickListener(v -> { controlMode = false; applyMode(); });
-        modeControl.setOnClickListener(v -> { controlMode = true; applyMode(); });
+        modeMonitor.setOnClickListener(v -> selectMode(MODE_MONITOR));
+        modeMedia.setOnClickListener(v -> selectMode(MODE_MEDIA));
+        modeDeck.setOnClickListener(v -> selectMode(MODE_DECK));
+        deck.bind(root);
+        media.bind(root);
         wakeButton.setOnClickListener(this::sendWakeOnLan);
         findViewById(R.id.menu_button).setOnClickListener(this::showMenu);
         bindAdminGesture();
@@ -528,7 +531,6 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
             boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
             setText(findViewById(R.id.app_title), getString(landscape ? R.string.app_header_os_landscape : R.string.app_header_os));
         }
-        bindCommandButtons();
         applyPanelConfig(panelConfig);
         applyMode();
         if (lastStats != null && consecutiveFailures < 3) {
@@ -558,32 +560,6 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         });
     }
 
-    private void bindCommandButtons() {
-        commandButtons.clear();
-        addCommandButton("media_previous", R.id.cmd_media_previous);
-        addCommandButton("media_play_pause", R.id.cmd_media_play_pause);
-        addCommandButton("media_next", R.id.cmd_media_next);
-        addCommandButton("mute", R.id.cmd_mute);
-        addCommandButton("volume_down", R.id.cmd_volume_down);
-        addCommandButton("volume_up", R.id.cmd_volume_up);
-        addCommandButton("show_desktop", R.id.cmd_show_desktop);
-        addCommandButton("open_task_manager", R.id.cmd_open_task_manager);
-        addCommandButton("open_steam", R.id.cmd_open_steam);
-        addCommandButton("open_amd", R.id.cmd_open_amd);
-        addCommandButton("custom_1", R.id.cmd_custom_1);
-        addCommandButton("custom_2", R.id.cmd_custom_2);
-        addCommandButton("custom_3", R.id.cmd_custom_3);
-        addCommandButton("custom_4", R.id.cmd_custom_4);
-        buttonGrid.removeAllViews();
-    }
-
-    private void addCommandButton(String id, int viewId) {
-        Button button = findViewById(viewId);
-        button.setTag(id);
-        button.setOnClickListener(this::sendCommand);
-        commandButtons.put(id, button);
-    }
-
     private void applyPanelConfig(PanelConfig config) {
         applyWindowsAccent(config.accentColor);
         cpuCard.setVisibility(config.showCpu ? View.VISIBLE : View.GONE);
@@ -595,95 +571,32 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         networkGroup.setVisibility(config.showNetwork ? View.VISIBLE : View.GONE);
         diskGroup.setVisibility(config.showDisk ? View.VISIBLE : View.GONE);
         fpsGroup.setVisibility(config.showFps ? View.VISIBLE : View.GONE);
-        controlFpsValue.setVisibility(config.showFps ? View.VISIBLE : View.GONE);
-        applyButtons(config);
+        if (!config.buttons.isEmpty() || lastConfigFetch != 0) deck.setServerButtons(config.buttons);
     }
 
-    private void applyButtons(PanelConfig config) {
-        if (buttonGrid == null) return;
-        buttonGrid.removeAllViews();
-        if (!controlMode) return;
-        List<PanelConfig.PanelButton> buttons = config.buttons;
-        if (buttons.isEmpty()) buttons = defaultButtons();
-        int limit = 14;
-        List<PanelConfig.PanelButton> visibleItems = new ArrayList<>(limit);
-        for (PanelConfig.PanelButton item : buttons) {
-            if (visibleItems.size() >= limit) break;
-            Button button = commandButtons.get(item.id);
-            if (button == null) continue;
-            visibleItems.add(item);
+    private void selectMode(int value) {
+        if (value == mode) return;
+        mode = value;
+        getSharedPreferences(DISPLAY_PREFS, MODE_PRIVATE).edit().putInt("mode", value).apply();
+        if (value != MODE_MONITOR) {
+            // Fetch immediately instead of waiting for the next poll cycle.
+            lastMediaFetch = SystemClock.elapsedRealtime();
+            final boolean wantArt = value == MODE_MEDIA;
+            worker.execute(() -> media.poll(wantArt));
         }
-
-        boolean portrait = getResources().getConfiguration().orientation != Configuration.ORIENTATION_LANDSCAPE;
-        int logicalColumns = 4;
-        buttonGrid.setColumnCount(logicalColumns * 2);
-        int buttonHeight = portrait ? Math.round(54 * getResources().getDisplayMetrics().density) : 0;
-        int margin = Math.round(3 * getResources().getDisplayMetrics().density);
-
-        int rowCount = (visibleItems.size() + logicalColumns - 1) / logicalColumns;
-        buttonGrid.setRowCount(Math.max(1, rowCount));
-        for (int row = 0; row < rowCount; row++) {
-            int rowStart = row * logicalColumns;
-            int itemsInRow = Math.min(logicalColumns, visibleItems.size() - rowStart);
-            int sideHalfColumns = logicalColumns - itemsInRow;
-
-            if (sideHalfColumns > 0) addGridSpacer(row, 0, sideHalfColumns, sideHalfColumns / 2f);
-            for (int positionInRow = 0; positionInRow < itemsInRow; positionInRow++) {
-                PanelConfig.PanelButton item = visibleItems.get(rowStart + positionInRow);
-                Button button = commandButtons.get(item.id);
-                if (button == null) continue;
-                button.setText(item.icon.length() == 0 ? item.label : item.icon + " " + item.label);
-                button.setEnabled(item.available);
-                button.setAlpha(item.available ? 1f : 0.35f);
-                GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-                params.width = 0;
-                params.height = buttonHeight;
-                params.rowSpec = portrait ? GridLayout.spec(row, 1) : GridLayout.spec(row, 1, 1f);
-                params.columnSpec = GridLayout.spec(sideHalfColumns + positionInRow * 2, 2, 1f);
-                params.setMargins(margin, margin, margin, margin);
-                button.setLayoutParams(params);
-                buttonGrid.addView(button);
-            }
-            if (sideHalfColumns > 0) {
-                int endingColumn = sideHalfColumns + itemsInRow * 2;
-                addGridSpacer(row, endingColumn, sideHalfColumns, sideHalfColumns / 2f);
-            }
-        }
-    }
-
-    private void addGridSpacer(int row, int column, int span, float weight) {
-        Space spacer = new Space(this);
-        GridLayout.LayoutParams params = new GridLayout.LayoutParams();
-        params.width = 0;
-        params.height = 1;
-        params.rowSpec = GridLayout.spec(row, 1);
-        params.columnSpec = GridLayout.spec(column, span, weight);
-        spacer.setLayoutParams(params);
-        buttonGrid.addView(spacer);
-    }
-
-    private List<PanelConfig.PanelButton> defaultButtons() {
-        List<PanelConfig.PanelButton> list = new ArrayList<>(7);
-        list.add(new PanelConfig.PanelButton("media_previous", getString(R.string.previous), true));
-        list.add(new PanelConfig.PanelButton("media_play_pause", "PLAY/PAUSE", true));
-        list.add(new PanelConfig.PanelButton("media_next", getString(R.string.next), true));
-        list.add(new PanelConfig.PanelButton("mute", "MUTE", true));
-        list.add(new PanelConfig.PanelButton("volume_down", "VOL -", true));
-        list.add(new PanelConfig.PanelButton("volume_up", "VOL +", true));
-        list.add(new PanelConfig.PanelButton("show_desktop", "DESKTOP", true));
-        return list;
+        applyMode();
     }
 
     private void applyMode() {
-        monitorContent.setVisibility(controlMode ? View.GONE : View.VISIBLE);
-        controlPanel.setVisibility(controlMode ? View.VISIBLE : View.GONE);
+        monitorContent.setVisibility(mode == MODE_MONITOR ? View.VISIBLE : View.GONE);
+        mediaPanel.setVisibility(mode == MODE_MEDIA ? View.VISIBLE : View.GONE);
+        deckPanel.setVisibility(mode == MODE_DECK ? View.VISIBLE : View.GONE);
         cpuDetails.setVisibility(View.VISIBLE);
         gpuDetails.setVisibility(View.VISIBLE);
-        panelTheme.tab(modeMonitor, !controlMode);
-        panelTheme.tab(modeControl, controlMode);
-        applyButtons(panelConfig);
+        panelTheme.tab(modeMonitor, mode == MODE_MONITOR);
+        panelTheme.tab(modeMedia, mode == MODE_MEDIA);
+        panelTheme.tab(modeDeck, mode == MODE_DECK);
     }
-
     private void applyWindowsAccent(String color) {
         String normalized = AccentPalette.normalize(color);
         if (panelTheme != null && accentPalette.source.equals(normalized)) return;
@@ -691,10 +604,12 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         panelTheme = new PanelTheme(accentPalette, getResources().getDisplayMetrics().density);
         root.setBackgroundColor(accentPalette.background);
         panelTheme.apply(root);
-        for (Button button : commandButtons.values()) panelTheme.button(button, false);
         panelTheme.button(wakeButton, true);
-        panelTheme.tab(modeMonitor, !controlMode);
-        panelTheme.tab(modeControl, controlMode);
+        panelTheme.tab(modeMonitor, mode == MODE_MONITOR);
+        panelTheme.tab(modeMedia, mode == MODE_MEDIA);
+        panelTheme.tab(modeDeck, mode == MODE_DECK);
+        deck.setPalette(accentPalette);
+        media.setPalette(accentPalette);
     }
 
     private void sendWakeOnLan(View view) {
@@ -736,17 +651,29 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         });
     }
 
-    private void sendCommand(View view) {
-        final Button button = (Button) view;
-        final String command = (String) button.getTag();
-        button.setAlpha(0.65f);
-        ui.postDelayed(() -> button.setAlpha(button.isEnabled() ? 1f : 0.35f), 160);
+    // ---- DeckController.Host / MediaController.Host -----------------------------------------
+
+    @Override public void runCommand(String commandId) {
         worker.execute(() -> {
-            boolean ok = api.sendCommand(command);
-            if (!ok) ui.post(() -> showTemporaryMessage(getString(R.string.command_failed)));
+            ApiClient client = api;
+            boolean ok = client != null && client.sendCommand(commandId);
+            if (!ok) ui.post(() -> { if (!destroyed) showTemporaryMessage(getString(R.string.command_failed)); });
+            else if (commandId.startsWith("media_") || commandId.startsWith("volume_") || commandId.equals("mute"))
+                lastMediaFetch = 0;
         });
     }
 
+    @Override public void showMessage(String text) {
+        if (!destroyed && message != null) showTemporaryMessage(text);
+    }
+
+    @Override public ApiClient api() { return api; }
+
+    @Override public Executor worker() { return worker; }
+
+    @Override public void runOnUi(Runnable action) {
+        ui.post(() -> { if (!destroyed) action.run(); });
+    }
     private void renderStats(StatsSnapshot stats) {
         PanelConfig config = panelConfig;
         setText(cpuName, stats.cpu.name);
@@ -775,15 +702,7 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         setText(diskActivity, getString(R.string.disk_format, format(stats.disk.activity, "%.0f%%")));
         setText(diskUsage, getString(R.string.usage_format, format(stats.disk.mainUsage, "%.0f%%")));
         setText(fpsValue, format(stats.fps, "%.0f"));
-        setText(controlCpuValue, format(stats.cpu.temperature, "%.0f°C") + "  •  " + format(stats.cpu.usage, "%.0f%%"));
-        setText(controlGpuValue, format(stats.gpu.temperature, "%.0f°C") + "  •  " + format(stats.gpu.usage, "%.0f%%"));
-        setText(controlCpuDetails, (Double.isNaN(stats.cpu.clock) ? "-- GHz" : String.format(Locale.US, "%.2f GHz", stats.cpu.clock / 1000.0)) + "  •  " + format(stats.cpu.power, "%.0f W"));
-        setText(controlGpuDetails, format(stats.gpu.clock, "%.0f MHz") + "  •  " + format(stats.gpu.power, "%.0f W"));
-        setText(controlRamValue, "RAM  " + formatPair(stats.ram.used, stats.ram.total));
-        setText(controlVramValue, "VRAM  " + formatPair(stats.gpu.vramUsed, stats.gpu.vramTotal));
-        setText(controlFpsValue, "FPS  " + format(stats.fps, "%.0f"));
-        controlCpuValue.setTextColor(temperatureColor(stats.cpu.temperature, config.cpuElevated, config.cpuCritical));
-        controlGpuValue.setTextColor(temperatureColor(stats.gpu.temperature, config.gpuElevated, config.gpuCritical));
+        deck.setStatus(deckStatus(stats));
         fpsGroup.setVisibility(config.showFps ? View.VISIBLE : View.GONE);
     }
 
@@ -795,7 +714,8 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         setText(connectionStatus, "● USB");
         connectionStatus.setTextColor(COLOR_NORMAL);
         sensorArea.setAlpha(1f);
-        controlPanel.setAlpha(1f);
+        mediaPanel.setAlpha(1f);
+        deckPanel.setAlpha(1f);
         if (getString(R.string.connection_lost).contentEquals(message.getText())) setText(message, "");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (idleDimmed) {
@@ -810,14 +730,16 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         connectionStatus.setTextColor(COLOR_CRITICAL);
         setText(message, getString(R.string.connection_lost));
         sensorArea.setAlpha(0.42f);
-        controlPanel.setAlpha(0.42f);
+        mediaPanel.setAlpha(0.42f);
+        deckPanel.setAlpha(0.42f);
         clearValues();
         PanelConfig config = panelConfig;
         if (config.wakeOnLanEnabled) {
             boolean openingWakeScreen = wakePanel.getVisibility() != View.VISIBLE;
             modeBar.setVisibility(View.GONE);
             monitorContent.setVisibility(View.GONE);
-            controlPanel.setVisibility(View.GONE);
+            mediaPanel.setVisibility(View.GONE);
+            deckPanel.setVisibility(View.GONE);
             wakePanel.setVisibility(View.VISIBLE);
             setText(message, "");
             setText(wakeComputer, config.wakeComputerName.length() == 0
@@ -877,10 +799,19 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         setText(gpuClock, "CORE -- MHz"); setText(gpuVramClock, "VRAM -- MHz"); setText(gpuPower, "-- W"); setText(gpuFan, "FAN -- RPM / --%");
         setText(ramValue, "-- / -- GB"); setText(ramUsage, "--%"); setText(vramValue, "-- / -- GB");
         setText(downloadValue, "↓ -- MB/s"); setText(uploadValue, "↑ -- MB/s"); setText(diskActivity, getString(R.string.disk_value)); setText(diskUsage, getString(R.string.usage_value)); setText(fpsValue, "--");
-        setText(controlCpuValue, "--°C  •  --%"); setText(controlGpuValue, "--°C  •  --%");
-        setText(controlCpuDetails, "-- GHz  •  -- W"); setText(controlGpuDetails, "-- MHz  •  -- W");
-        setText(controlRamValue, "RAM  -- / -- GB"); setText(controlVramValue, "VRAM  -- / -- GB");
-        setText(controlFpsValue, "FPS  --");
+        if (deck != null) deck.setStatus("");
+    }
+
+    /** One line above the deck: the song playing on the PC, otherwise a CPU/GPU summary. */
+    private String deckStatus(StatsSnapshot stats) {
+        MediaState playing = media == null ? null : media.current();
+        if (playing != null && playing.hasTrack() && playing.isPlaying()) {
+            String track = playing.artist.length() > 0 ? playing.title + "  —  " + playing.artist : playing.title;
+            return getString(R.string.deck_status_track, track);
+        }
+        return "CPU " + format(stats.cpu.temperature, "%.0f°C") + "  " + format(stats.cpu.usage, "%.0f%%")
+                + "   •   GPU " + format(stats.gpu.temperature, "%.0f°C") + "  " + format(stats.gpu.usage, "%.0f%%")
+                + "   •   RAM " + format(stats.ram.usage, "%.0f%%");
     }
 
     private void showTemporaryMessage(String text) {

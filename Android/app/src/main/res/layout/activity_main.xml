@@ -15,14 +15,15 @@
             <TextView android:id="@+id/app_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/app_header" android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/usb_display" android:tag="theme_accent" android:textColor="@color/accent" android:textSize="9sp" android:textStyle="bold" />
         </LinearLayout>
-        <TextView android:id="@+id/clock_value" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="4dp" android:layout_marginEnd="10dp" android:fontFamily="monospace" android:gravity="center" android:maxLines="1" android:text="00:00:00" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
+        <TextView android:id="@+id/clock_value" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="4dp" android:layout_marginEnd="10dp" android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:letterSpacing="0.04" android:gravity="center" android:maxLines="1" android:text="00:00:00" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />
         <TextView android:id="@+id/connection_status" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center" android:text="● USB" android:textColor="@color/normal" android:textSize="12sp" android:textStyle="bold" />
         <Button android:id="@+id/menu_button" android:layout_width="40dp" android:layout_height="42dp" android:background="@android:color/transparent" android:minWidth="0dp" android:minHeight="0dp" android:padding="0dp" android:text="⋮" android:textColor="@color/text_primary" android:textSize="24sp" />
     </LinearLayout>
 
     <LinearLayout android:id="@+id/mode_bar" android:layout_width="match_parent" android:layout_height="40dp" android:orientation="horizontal">
-        <Button android:id="@+id/mode_monitor" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="3dp" android:layout_weight="1" android:background="@drawable/mode_selected" android:minHeight="0dp" android:text="@string/mode_monitor" android:textColor="@color/accent" android:textSize="12sp" android:textStyle="bold" />
-        <Button android:id="@+id/mode_control" android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="3dp" android:layout_weight="1" android:background="@drawable/mode_unselected" android:minHeight="0dp" android:text="@string/mode_control" android:textColor="@color/text_secondary" android:textSize="12sp" android:textStyle="bold" />
+        <Button android:id="@+id/mode_monitor" style="@style/ModeTab" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="3dp" android:text="@string/mode_monitor" />
+        <Button android:id="@+id/mode_media" style="@style/ModeTab" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="3dp" android:layout_marginEnd="3dp" android:text="@string/mode_media" />
+        <Button android:id="@+id/mode_deck" style="@style/ModeTab" android:layout_width="0dp" android:layout_weight="1" android:layout_marginStart="3dp" android:text="@string/mode_deck" />
     </LinearLayout>
 
     <TextView android:id="@+id/message" android:layout_width="match_parent" android:layout_height="22dp" android:gravity="center" android:textColor="@color/critical" android:textSize="11sp" />
@@ -92,31 +93,50 @@
             </LinearLayout>
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/control_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:visibility="gone">
-            <TextView android:layout_width="match_parent" android:layout_height="34dp" android:gravity="center" android:text="@string/computer_controls" android:tag="theme_accent" android:textColor="@color/accent" android:textSize="12sp" android:textStyle="bold" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="88dp" android:orientation="horizontal">
-                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginEnd="3dp" android:layout_weight="1" android:background="@drawable/panel_background" android:tag="theme_surface" android:gravity="center" android:orientation="vertical" android:padding="10dp">
-                    <TextView style="@style/ControlSummaryTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="CPU" />
-                    <TextView android:id="@+id/control_cpu_value" style="@style/ControlSummaryValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="--°C  •  --%" />
-                    <TextView android:id="@+id/control_cpu_details" style="@style/MetricSmall" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="-- GHz  •  -- W" />
-                </LinearLayout>
-                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_marginStart="3dp" android:layout_weight="1" android:background="@drawable/panel_background" android:tag="theme_surface" android:gravity="center" android:orientation="vertical" android:padding="10dp">
-                    <TextView style="@style/ControlSummaryTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="GPU" />
-                    <TextView android:id="@+id/control_gpu_value" style="@style/ControlSummaryValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="--°C  •  --%" />
-                    <TextView android:id="@+id/control_gpu_details" style="@style/MetricSmall" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="-- MHz  •  -- W" />
-                </LinearLayout>
+        <LinearLayout android:id="@+id/media_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:gravity="center_horizontal" android:orientation="vertical" android:paddingTop="6dp" android:visibility="gone">
+            <FrameLayout android:layout_width="230dp" android:layout_height="230dp">
+                <ImageView android:id="@+id/media_art_placeholder" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/media_art" android:padding="64dp" android:src="@drawable/ic_deck_music" />
+                <ImageView android:id="@+id/media_art" android:layout_width="match_parent" android:layout_height="match_parent" android:contentDescription="@string/media_art" android:scaleType="centerCrop" android:visibility="invisible" />
+            </FrameLayout>
+            <TextView android:id="@+id/media_app" style="@style/MediaApp" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:gravity="center" android:text="@string/media_now_playing" />
+            <TextView android:id="@+id/media_title" style="@style/MediaTitle" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:gravity="center" android:maxLines="2" android:text="--" />
+            <TextView android:id="@+id/media_artist" style="@style/MediaArtist" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="" />
+            <TextView android:id="@+id/media_album" style="@style/MediaAlbum" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+                <TextView android:id="@+id/media_elapsed" style="@style/MediaTime" android:layout_width="44dp" android:layout_height="wrap_content" android:gravity="start" android:text="0:00" />
+                <ProgressBar android:id="@+id/media_progress" style="@android:style/Widget.Material.ProgressBar.Horizontal" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="1000" />
+                <TextView android:id="@+id/media_duration" style="@style/MediaTime" android:layout_width="44dp" android:layout_height="wrap_content" android:gravity="end" android:text="0:00" />
             </LinearLayout>
-            <LinearLayout android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginTop="5dp" android:background="@drawable/panel_background" android:tag="theme_surface" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="10dp" android:paddingEnd="10dp">
-                <TextView android:id="@+id/control_ram_value" style="@style/MetricSmall" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="RAM  -- / -- GB" />
-                <TextView android:id="@+id/control_vram_value" style="@style/MetricSmall" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="VRAM  -- / -- GB" />
-                <TextView android:id="@+id/control_fps_value" style="@style/MetricSmall" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="0.62" android:gravity="center" android:text="FPS  --" android:visibility="gone" />
+            <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <ImageButton android:id="@+id/media_prev" style="@style/MediaButton" android:contentDescription="@string/previous" android:src="@drawable/ic_deck_prev" />
+                <ImageButton android:id="@+id/media_play" style="@style/MediaButton" android:layout_width="72dp" android:layout_height="72dp" android:layout_marginStart="20dp" android:layout_marginEnd="20dp" android:padding="18dp" android:contentDescription="@string/media_play_pause" android:src="@drawable/ic_deck_play" />
+                <ImageButton android:id="@+id/media_next" style="@style/MediaButton" android:contentDescription="@string/next" android:src="@drawable/ic_deck_next" />
             </LinearLayout>
-            <GridLayout android:id="@+id/button_grid" android:layout_width="match_parent" android:layout_height="wrap_content" android:columnCount="4" android:orientation="horizontal" android:paddingTop="5dp">
-                <Button android:id="@+id/cmd_media_previous" style="@style/PanelButton" android:text="@string/previous" /><Button android:id="@+id/cmd_media_play_pause" style="@style/PanelButton" android:text="PLAY/PAUSE" /><Button android:id="@+id/cmd_media_next" style="@style/PanelButton" android:text="@string/next" /><Button android:id="@+id/cmd_mute" style="@style/PanelButton" android:text="MUTE" />
-                <Button android:id="@+id/cmd_volume_down" style="@style/PanelButton" android:text="VOL -" /><Button android:id="@+id/cmd_volume_up" style="@style/PanelButton" android:text="VOL +" /><Button android:id="@+id/cmd_show_desktop" style="@style/PanelButton" android:text="DESKTOP" /><Button android:id="@+id/cmd_open_task_manager" style="@style/PanelButton" android:text="@string/task_manager" />
-                <Button android:id="@+id/cmd_open_steam" style="@style/PanelButton" android:text="STEAM" /><Button android:id="@+id/cmd_open_amd" style="@style/PanelButton" android:text="AMD" /><Button android:id="@+id/cmd_custom_1" style="@style/PanelButton" android:text="CUSTOM 1" /><Button android:id="@+id/cmd_custom_2" style="@style/PanelButton" android:text="CUSTOM 2" />
-                <Button android:id="@+id/cmd_custom_3" style="@style/PanelButton" android:text="CUSTOM 3" /><Button android:id="@+id/cmd_custom_4" style="@style/PanelButton" android:text="CUSTOM 4" />
-            </GridLayout>
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="14dp" android:gravity="center_vertical" android:orientation="horizontal" android:paddingStart="8dp" android:paddingEnd="8dp">
+                <ImageButton android:id="@+id/media_mute" style="@style/MediaButton" android:layout_width="40dp" android:layout_height="40dp" android:padding="9dp" android:contentDescription="@string/media_mute" android:src="@drawable/ic_deck_volume" />
+                <SeekBar android:id="@+id/media_volume" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:max="100" />
+                <TextView android:id="@+id/media_volume_value" style="@style/MediaTime" android:layout_width="48dp" android:layout_height="wrap_content" android:gravity="end" android:text="--" />
+            </LinearLayout>
+            <TextView android:id="@+id/media_hint" style="@style/MediaAlbum" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="10dp" android:gravity="center" android:visibility="gone" />
+        </LinearLayout>
+
+        <LinearLayout android:id="@+id/deck_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:visibility="gone">
+            <TextView android:id="@+id/deck_status" style="@style/DeckStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginBottom="4dp" android:gravity="center" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <Button android:id="@+id/deck_prev" style="@style/DeckTool" android:layout_width="42dp" android:text="‹" android:textSize="18sp" android:contentDescription="@string/deck_previous_page" />
+                <TextView android:id="@+id/deck_page" style="@style/DeckStatus" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:text="1 / 1" />
+                <Button android:id="@+id/deck_next" style="@style/DeckTool" android:layout_width="42dp" android:text="›" android:textSize="18sp" android:contentDescription="@string/deck_next_page" />
+                <Button android:id="@+id/deck_edit" style="@style/DeckTool" android:layout_width="96dp" android:layout_marginStart="8dp" android:text="@string/deck_edit" />
+            </LinearLayout>
+            <LinearLayout android:id="@+id/deck_tools" android:layout_width="match_parent" android:layout_height="34dp" android:layout_marginTop="4dp" android:orientation="horizontal" android:visibility="gone">
+                <Button android:id="@+id/deck_size" style="@style/DeckTool" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:text="@string/deck_grid" />
+                <Button android:id="@+id/deck_add_page" style="@style/DeckTool" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:text="@string/deck_add_page" />
+                <Button android:id="@+id/deck_remove_page" style="@style/DeckTool" android:layout_width="0dp" android:layout_weight="1" android:layout_marginEnd="4dp" android:text="@string/deck_remove_page" />
+                <Button android:id="@+id/deck_reset" style="@style/DeckTool" android:layout_width="0dp" android:layout_weight="1" android:text="@string/deck_reset" />
+            </LinearLayout>
+            <com.pcmonitorusb.deck.SwipeFrame android:id="@+id/deck_swipe" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:layout_marginTop="4dp">
+                <GridLayout android:id="@+id/deck_grid" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="horizontal" android:useDefaultMargins="false" />
+            </com.pcmonitorusb.deck.SwipeFrame>
         </LinearLayout>
 
         <LinearLayout android:id="@+id/wake_panel" android:layout_width="match_parent" android:layout_height="match_parent" android:background="@drawable/panel_background" android:tag="theme_surface" android:gravity="center" android:orientation="vertical" android:padding="24dp" android:visibility="gone">

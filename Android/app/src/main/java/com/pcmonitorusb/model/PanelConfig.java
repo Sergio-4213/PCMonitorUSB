@@ -32,16 +32,14 @@ public final class PanelConfig {
         public final String label;
         public final String icon;
         public final boolean available;
+        public final boolean custom;
 
-        public PanelButton(String id, String label, String icon, boolean available) {
+        public PanelButton(String id, String label, String icon, boolean available, boolean custom) {
             this.id = id;
             this.label = label;
             this.icon = icon;
             this.available = available;
-        }
-
-        public PanelButton(String id, String label, boolean available) {
-            this(id, label, "", available);
+            this.custom = custom;
         }
     }
 }
