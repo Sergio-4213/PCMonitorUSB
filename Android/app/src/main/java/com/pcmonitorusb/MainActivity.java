@@ -37,6 +37,7 @@ import com.pcmonitorusb.os.AdminPanel;
 import com.pcmonitorusb.os.BatteryMonitor;
 import com.pcmonitorusb.os.DedicatedMode;
 import com.pcmonitorusb.os.EventLog;
+import com.pcmonitorusb.os.PanelSession;
 import com.pcmonitorusb.theme.AccentPalette;
 import com.pcmonitorusb.theme.PanelTheme;
 
@@ -48,7 +49,7 @@ import java.util.Map;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-public final class MainActivity extends Activity implements AdminPanel.Host, BatteryMonitor.Listener {
+public final class MainActivity extends Activity implements AdminPanel.Host, BatteryMonitor.Listener, PanelSession.Receiver {
     private static final String LOG_TAG = "PCMonitorUSB";
     private static final String DISPLAY_PREFS = "display";
     private static final long ADMIN_HOLD_MS = 3000;
@@ -229,7 +230,18 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         super.onCreate(savedInstanceState);
         worker.setRemoveOnCancelPolicy(true);
         dedicated = DedicatedMode.isEnabled(this);
+        if (dedicated && !launchedAsHome(getIntent())) {
+            // The server launches ".MainActivity" explicitly. In dedicated mode the panel lives in the
+            // HOME task: hand the token to that single instance instead of running a second panel.
+            boolean delivered = PanelSession.deliver(getIntent());
+            destroyed = true;
+            finish();
+            overridePendingTransition(0, 0);
+            if (!delivered) new Handler(Looper.getMainLooper()).post(this::goHome);
+            return;
+        }
         EventLog.add("Painel iniciado" + (dedicated ? " (modo dedicado)" : ""));
+        if (launchedAsHome(getIntent())) PanelSession.attachHome(this);
         applyIntent(getIntent());
         panelConfig = loadWakeConfiguration();
         SharedPreferences display = getSharedPreferences(DISPLAY_PREFS, MODE_PRIVATE);
@@ -289,7 +301,35 @@ public final class MainActivity extends Activity implements AdminPanel.Host, Bat
         ui.removeCallbacksAndMessages(null);
         worker.shutdownNow();
         if (battery != null) battery.stop();
+        PanelSession.detachHome(this);
         super.onDestroy();
+    }
+
+    private boolean launchedAsHome(Intent intent) {
+        return intent != null && intent.getComponent() != null
+                && DedicatedMode.ALIAS.equals(intent.getComponent().getClassName());
+    }
+
+    /** No live HOME panel (e.g. right after an update): open the home screen, which is the panel. */
+    private void goHome() {
+        Intent home = new Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_HOME)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getApplicationContext().startActivity(home);
+            EventLog.add("Painel HOME reaberto a pedido do servidor");
+        } catch (RuntimeException exception) {
+            Log.w(LOG_TAG, "Could not open dedicated home", exception);
+        }
+    }
+
+    @Override public void onServerIntent(Intent intent) {
+        ui.post(() -> {
+            if (destroyed) return;
+            applyIntent(intent);
+            lastConfigFetch = 0;
+            EventLog.add("Token do servidor atualizado");
+        });
     }
 
     @Override public void onBackPressed() {
