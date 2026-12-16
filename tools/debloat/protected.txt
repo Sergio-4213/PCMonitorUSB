@@ -1,0 +1,42 @@
+# Packages the debloat script REFUSES to touch, even if they appear in a stage list.
+# Boot, framework, UI, package management, USB/ADB, Wi-Fi, power/thermal, display, input,
+# storage, permissions, recovery, administration and security.
+android
+com.android.systemui
+com.android.settings
+com.android.providers.settings
+com.android.shell                    # adb shell itself
+com.android.defcontainer             # package installation
+com.google.android.packageinstaller  # APK install/update
+com.android.externalstorage
+com.android.providers.media
+com.android.providers.downloads
+com.android.mtp
+com.samsung.android.MtpApplication
+com.sec.usbsettings                  # USB mode / debugging
+com.android.keychain                 # certificates
+com.android.certinstaller
+com.android.inputdevices
+com.sec.android.inputmethod          # only enabled keyboard (PIN, Wi-Fi password)
+com.android.phone                    # telephony framework: disabling can bootloop
+com.android.server.telecom
+com.android.providers.telephony
+com.android.location.fused
+com.android.managedprovisioning      # needed for Device Owner provisioning
+com.android.storagemanager
+com.android.documentsui
+com.google.android.ext.services
+com.google.android.ext.shared
+com.qapp.secprotect                  # security
+com.samsung.android.kgclient         # Knox Guard: ownership protection, never touch
+com.sec.android.app.sysscope         # integrity scanner
+com.samsung.android.sm.go            # battery / device care
+com.sec.android.emergencymode.service
+com.sec.android.provider.emergencymode
+com.sec.rrocentre                    # resource overlays
+com.android.systemui.theme.dark
+com.sec.android.app.launcher         # kept as recovery launcher
+com.google.android.setupwizard
+com.sec.android.app.SecSetupWizard
+com.qualcomm.timeservice
+com.pcmonitorusb

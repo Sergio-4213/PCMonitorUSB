@@ -1,0 +1,25 @@
+# Stage 1 — low risk. Validated individually on SM-J410G (Android 8.1 Go, J410GUBS1AVK2).
+# Action: pm disable-user --user 0 (reversible with tools/restore/Restore-PCMonitorOS.ps1).
+com.android.htmlviewer                      # HTML viewer for legal pages
+com.android.wallpapercropper                # wallpaper crop UI
+com.android.wallpaperbackup                 # wallpaper backup agent
+com.sec.android.app.wallpaperchooser        # Samsung wallpaper picker
+com.android.calllogbackup                   # call-log cloud backup
+com.google.android.backuptransport          # Google cloud backup transport
+com.google.android.partnersetup             # carrier/partner customisation (Google)
+com.google.android.onetimeinitializer       # first-boot initializer, already done
+com.google.android.apps.speechservices      # voice typing / Assistant speech
+com.google.android.tts                      # text-to-speech
+com.google.android.configupdater            # Google config pushes (needs internet anyway)
+com.osp.app.signin                          # Samsung account
+com.samsung.android.svcagent                # Samsung service agent
+com.sec.android.soagent                     # Samsung software update agent (OTA nags)
+com.wssyncmldm                              # FOTA device management client
+com.sec.spp.push                            # Samsung push service
+com.sec.bcservice                           # Samsung broadcast service
+com.sec.android.preloadinstaller            # installs carrier/promo preloads
+com.sec.android.app.ringtoneBR              # ringtone backup/restore
+com.samsung.safetyinformation               # safety information viewer
+com.samsung.android.providers.context       # Samsung context/usage logging (telemetry), ~8 MB resident
+com.sec.imslogger                           # IMS debug logger
+com.sec.epdgtestapp                         # ePDG test app

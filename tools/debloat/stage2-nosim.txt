@@ -1,0 +1,11 @@
+# Stage 2 — only for a device WITHOUT SIM card (the script checks gsm.sim.state).
+# SIM toolkit, browser and Play Protect. Reboot and verify the panel after this stage.
+com.android.stk                             # SIM toolkit slot 1
+com.android.stk2                            # SIM toolkit slot 2
+com.android.chrome                          # browser (the panel does not use WebView)
+com.google.android.verifier                 # Play Protect verifier (Play Store is already disabled)
+
+# NOT SAFE on SM-J410G / J410GUBS1AVK2 (tested 2026-12-15): disabling the IMS stack makes the
+# persistent com.sec.imsservice crash-loop (NullPointerException in EucModule) every few seconds.
+# Keep these ENABLED:
+#   com.sec.imsservice  com.sec.ims  com.sec.epdg  com.sec.sve  com.sec.unifiedwfc  com.samsung.advp.imssettings

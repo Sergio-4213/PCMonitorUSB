@@ -1,0 +1,5 @@
+# Stage 3 — Google Play Services (~150 MB resident on this device).
+# Requires that NO Google account remains (remove it in Settings > Accounts; the script checks).
+# Play Store is already disabled; nothing in PCMonitorOS uses Google services.
+com.google.android.gms                      # Google Play Services
+com.google.android.gsf                      # Google Services Framework
