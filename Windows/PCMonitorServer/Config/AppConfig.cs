@@ -54,21 +54,46 @@ public sealed class ButtonConfig
     public bool Enabled { get; set; } = true;
     public bool BuiltIn { get; set; } = true;
 
-    public static List<ButtonConfig> CreateDefaults() =>
+    public const int CustomSlots = 12;
+
+    public static List<ButtonConfig> CreateDefaults()
+    {
+        var list = new List<ButtonConfig>
+        {
+            new() { Id = "media_previous", Label = "ANTERIOR", Icon = "prev", Action = "media_previous" },
+            new() { Id = "media_play_pause", Label = "PLAY/PAUSE", Icon = "play_pause", Action = "media_play_pause" },
+            new() { Id = "media_next", Label = "PRÓXIMA", Icon = "next", Action = "media_next" },
+            new() { Id = "mute", Label = "MUTE", Icon = "mute", Action = "mute" },
+            new() { Id = "volume_down", Label = "VOL -", Icon = "vol_down", Action = "volume_down" },
+            new() { Id = "volume_up", Label = "VOL +", Icon = "vol_up", Action = "volume_up" },
+            new() { Id = "show_desktop", Label = "DESKTOP", Icon = "desktop", Action = "show_desktop" },
+            new() { Id = "screenshot", Label = "CAPTURA", Icon = "screenshot", Action = "screenshot" },
+            new() { Id = "open_explorer", Label = "ARQUIVOS", Icon = "folder", Action = "open_explorer" },
+            new() { Id = "open_calculator", Label = "CALCULADORA", Icon = "calculator", Action = "open_calculator" },
+            new() { Id = "task_view", Label = "JANELAS", Icon = "window", Action = "task_view" },
+            new() { Id = "lock_pc", Label = "BLOQUEAR", Icon = "lock", Action = "lock_pc", Enabled = false },
+            new() { Id = "open_settings", Label = "CONFIGURAÇÕES", Icon = "tune", Action = "open_settings", Enabled = false },
+            new() { Id = "open_task_manager", Label = "TAREFAS", Icon = "activity", Action = "open_task_manager", Enabled = false },
+            new() { Id = "open_steam", Label = "STEAM", Icon = "gamepad", Action = "open_steam", Enabled = false },
+            new() { Id = "open_amd", Label = "AMD", Icon = "chip", Action = "open_amd", Enabled = false }
+        };
+        for (var i = 1; i <= CustomSlots; i++)
+            list.Add(new ButtonConfig { Id = $"custom_{i}", Label = $"PERSONALIZADO {i}", Icon = "star", Action = "none", Enabled = false, BuiltIn = false });
+        return list;
+    }
+
+    /// <summary>Icon of a built-in button; built-ins always use the current default (older configs stored emoji).</summary>
+    public static string DefaultIcon(string id) =>
+        CreateDefaults().FirstOrDefault(x => x.BuiltIn && string.Equals(x.Id, id, StringComparison.OrdinalIgnoreCase))?.Icon ?? "";
+}
+
+/// <summary>Icon keys understood by the Android panel (vector icons). Other text is shown as-is.</summary>
+public static class ButtonIcons
+{
+    public static readonly string[] Keys =
     [
-        new() { Id = "media_previous", Label = "ANTERIOR", Icon = "⏮", Action = "media_previous" },
-        new() { Id = "media_play_pause", Label = "PLAY/PAUSE", Icon = "▶", Action = "media_play_pause" },
-        new() { Id = "media_next", Label = "PRÓXIMA", Icon = "⏭", Action = "media_next" },
-        new() { Id = "mute", Label = "MUTE", Icon = "M", Action = "mute" },
-        new() { Id = "volume_down", Label = "VOL -", Icon = "−", Action = "volume_down" },
-        new() { Id = "volume_up", Label = "VOL +", Icon = "+", Action = "volume_up" },
-        new() { Id = "show_desktop", Label = "DESKTOP", Icon = "▣", Action = "show_desktop" },
-        new() { Id = "open_task_manager", Label = "TAREFAS", Icon = "TM", Action = "open_task_manager", Enabled = false },
-        new() { Id = "open_steam", Label = "STEAM", Icon = "S", Action = "open_steam", Enabled = false },
-        new() { Id = "open_amd", Label = "AMD", Icon = "A", Action = "open_amd", Enabled = false },
-        new() { Id = "custom_1", Label = "PERSONALIZADO 1", Action = "none", Enabled = false, BuiltIn = false },
-        new() { Id = "custom_2", Label = "PERSONALIZADO 2", Action = "none", Enabled = false, BuiltIn = false },
-        new() { Id = "custom_3", Label = "PERSONALIZADO 3", Action = "none", Enabled = false, BuiltIn = false },
-        new() { Id = "custom_4", Label = "PERSONALIZADO 4", Action = "none", Enabled = false, BuiltIn = false }
+        "star", "bolt", "apps", "window", "globe", "folder", "music", "headphones", "mic", "chat",
+        "gamepad", "record", "screenshot", "keyboard", "calculator", "activity", "chip", "desktop", "home",
+        "lock", "power", "moon", "tune", "play_pause", "play", "pause", "prev", "next", "volume", "mute", "vol_down", "vol_up"
     ];
 }

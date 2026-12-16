@@ -32,12 +32,15 @@ public sealed class LocalServer : IAsyncDisposable
     private readonly byte[] _apiTokenBytes;
     private WebApplication? _app;
     private long _lastCommandTick;
+    private long _lastVolumeTick;
+    private readonly MediaService? _media;
 
-    public LocalServer(IStatsProvider stats, ConfigStore config, CommandService commands)
+    public LocalServer(IStatsProvider stats, ConfigStore config, CommandService commands, MediaService? media = null)
     {
         _stats = stats;
         _config = config;
         _commands = commands;
+        _media = media;
         ApiToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(24));
         _apiTokenBytes = System.Text.Encoding.ASCII.GetBytes(ApiToken);
     }
@@ -101,7 +104,8 @@ public sealed class LocalServer : IAsyncDisposable
             var config = _config.Current;
             var buttons = config.Buttons
                 .Where(x => x.Enabled)
-                .Select(x => new ApiButton(x.Id, x.BuiltIn ? AppLanguage.BuiltInButtonLabel(x.Id, x.Label) : x.Label, x.Icon, _commands.IsAvailable(x)))
+                .Select(x => new ApiButton(x.Id, x.BuiltIn ? AppLanguage.BuiltInButtonLabel(x.Id, x.Label) : x.Label,
+                    x.BuiltIn ? ButtonConfig.DefaultIcon(x.Id) : x.Icon, _commands.IsAvailable(x), !x.BuiltIn))
                 .ToArray();
             return Results.Ok(new PanelConfigResponse(
                 config.UpdateIntervalMs,
@@ -118,6 +122,46 @@ public sealed class LocalServer : IAsyncDisposable
                 AppLanguage.CurrentCode,
                 WakeOnLanService.Detect(config.EnableWakeOnLan),
                 WindowsAccent.Read()));
+        });
+        app.MapGet("/api/media", async () =>
+        {
+            if (_media is null) return Results.NotFound();
+            return Results.Ok(await _media.GetStateAsync());
+        });
+        app.MapGet("/api/media/art", (HttpContext context) =>
+        {
+            var id = context.Request.Query["id"].ToString();
+            var art = _media?.CurrentArt(string.IsNullOrEmpty(id) ? null : id);
+            return art is null ? Results.NotFound() : Results.Bytes(art.Bytes, art.ContentType);
+        });
+        app.MapPost("/api/media/control", async (HttpContext context) =>
+        {
+            if (_media is null) return Results.NotFound();
+            if (!IsJson(context)) return InvalidContentType();
+            if (!TakeSlot(ref _lastCommandTick, 75)) return TooMany();
+            MediaControlRequest? request;
+            try { request = await context.Request.ReadFromJsonAsync<MediaControlRequest>(cancellationToken: context.RequestAborted); }
+            catch (JsonException) { return InvalidJson(); }
+            if (!MediaService.IsAllowedAction(request?.Action))
+                return Results.Json(new { ok = false, error = AppLanguage.T("Ação de mídia não permitida.", "Media action not allowed.") }, statusCode: 400);
+            var ok = await _media.ControlAsync(request!.Action!);
+            return ok ? Results.Ok(new { ok = true }) : Results.Json(new { ok = false }, statusCode: 400);
+        });
+        app.MapPost("/api/media/volume", async (HttpContext context) =>
+        {
+            if (_media is null) return Results.NotFound();
+            if (!IsJson(context)) return InvalidContentType();
+            if (!TakeSlot(ref _lastVolumeTick, 60)) return TooMany();
+            VolumeRequest? request;
+            try { request = await context.Request.ReadFromJsonAsync<VolumeRequest>(cancellationToken: context.RequestAborted); }
+            catch (JsonException) { return InvalidJson(); }
+            if (request is null || (request.Level is null && request.Muted is null) || request.Level is < 0 or > 100)
+                return Results.Json(new { ok = false, error = AppLanguage.T("Volume inválido.", "Invalid volume.") }, statusCode: 400);
+            var ok = true;
+            if (request.Level is { } level) ok &= SystemVolume.TrySetLevel(level);
+            if (request.Muted is { } muted) ok &= SystemVolume.TrySetMute(muted);
+            _media.Invalidate();
+            return ok ? Results.Ok(new { ok = true }) : Results.Json(new { ok = false }, statusCode: 500);
         });
         app.MapGet("/api/ping", (HttpContext context) =>
         {
@@ -155,6 +199,25 @@ public sealed class LocalServer : IAsyncDisposable
         SimpleLog.Info($"Servidor iniciado em 127.0.0.1:{Port}.");
     }
 
+    private static bool IsJson(HttpContext context) =>
+        context.Request.ContentType is { } type && type.StartsWith("application/json", StringComparison.OrdinalIgnoreCase);
+
+    private static IResult InvalidContentType() =>
+        Results.BadRequest(new { ok = false, error = AppLanguage.T("Content-Type inválido.", "Invalid Content-Type.") });
+
+    private static IResult InvalidJson() =>
+        Results.BadRequest(new { ok = false, error = AppLanguage.T("JSON inválido.", "Invalid JSON.") });
+
+    private static IResult TooMany() =>
+        Results.Json(new { ok = false, error = AppLanguage.T("Muitos comandos em sequência.", "Too many commands in quick succession.") }, statusCode: 429);
+
+    private static bool TakeSlot(ref long lastTick, int minimumMs)
+    {
+        var now = Environment.TickCount64;
+        var previous = Interlocked.Exchange(ref lastTick, now);
+        return previous <= 0 || now - previous >= minimumMs;
+    }
+
     private bool IsAuthorized(HttpContext context)
     {
         if (!context.Request.Headers.TryGetValue("X-PCMonitor-Token", out var provided) || provided.Count != 1)
@@ -189,7 +252,9 @@ public sealed class LocalServer : IAsyncDisposable
 }
 
 public sealed record CommandRequest(string Command);
-public sealed record ApiButton(string Id, string Label, string Icon, bool Available);
+public sealed record MediaControlRequest(string? Action);
+public sealed record VolumeRequest(int? Level, bool? Muted);
+public sealed record ApiButton(string Id, string Label, string Icon, bool Available, bool Custom);
 public sealed record TemperatureConfig(float CpuElevated, float CpuCritical, float GpuElevated, float GpuCritical);
 public sealed record PanelConfigResponse(
     int UpdateIntervalMs,

@@ -49,7 +49,7 @@ internal static class Program
         using var hardware = new HardwareMonitor(config.Current.UpdateIntervalMs, fpsProvider);
         hardware.Start();
         var commands = new CommandService(config);
-        var server = new LocalServer(hardware, config, commands);
+        var server = new LocalServer(hardware, config, commands, new MediaService());
         try
         {
             server.StartAsync().GetAwaiter().GetResult();

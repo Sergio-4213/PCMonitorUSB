@@ -35,6 +35,12 @@ public sealed class CommandService
                 "volume_down" => InputSender.Tap(0xAE),
                 "mute" => InputSender.Tap(0xAD),
                 "show_desktop" => InputSender.Shortcut([0x5B, 0x44]),
+                "screenshot" => InputSender.Shortcut([0x5B, 0x10, 0x53]),
+                "task_view" => InputSender.Shortcut([0x5B, 0x09]),
+                "lock_pc" => LockWorkStation(),
+                "open_explorer" => StartExecutable("explorer.exe"),
+                "open_calculator" => StartExecutable("calc.exe"),
+                "open_settings" => StartExecutable("ms-settings:"),
                 "open_task_manager" => StartExecutable("taskmgr.exe"),
                 "open_steam" => OpenSteam(),
                 "open_amd" => OpenAmd(),
@@ -169,6 +175,10 @@ public sealed class CommandService
 
     [DllImport("user32.dll")]
     private static extern bool ShowWindow(IntPtr window, int command);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool LockWorkStation();
 }
 
 internal static class InputSender

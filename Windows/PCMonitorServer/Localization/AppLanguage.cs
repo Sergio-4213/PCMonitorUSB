@@ -33,6 +33,12 @@ public static class AppLanguage
         "open_task_manager" => T("TAREFAS", "TASK MANAGER"),
         "open_steam" => "STEAM",
         "open_amd" => "AMD",
+        "screenshot" => T("CAPTURA", "SCREENSHOT"),
+        "open_explorer" => T("ARQUIVOS", "FILES"),
+        "open_calculator" => T("CALCULADORA", "CALCULATOR"),
+        "task_view" => T("JANELAS", "TASK VIEW"),
+        "lock_pc" => T("BLOQUEAR", "LOCK"),
+        "open_settings" => T("CONFIGURAÇÕES", "SETTINGS"),
         _ => fallback
     };
 

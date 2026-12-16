@@ -28,6 +28,9 @@ var tests = new List<(string Name, Func<Task> Run)>
     ("Inicialização elevada exige pasta protegida", TestStartupSecurity),
     ("Lista de comandos nega comando arbitrário", TestCommandAllowlist),
     ("API local exige token em todos os endpoints e limita abuso", TestLocalApi),
+    ("Mídia: nome do app, posição e lista fixa de ações", TestMediaHelpers),
+    ("Mídia e volume pela API autenticada (PC real)", TestMediaApi),
+    ("Botões: ícones vetoriais, novos atalhos e 12 personalizados", TestButtonDefaults),
     ("Janela mantém título e botão Salvar dentro da área visível", TestWindowLayout),
     ("ADB genérico conecta Android USB real quando disponível", TestRealAdbCompatibility),
     ("LibreHardwareMonitor coleta no computador real", TestRealHardwareMonitor)
@@ -419,6 +422,59 @@ static async Task TestRealAdbCompatibility()
     if (adb.Status.State == AdbConnectionState.Connected)
         Console.WriteLine($"      Android USB={adb.Status.Model ?? adb.Status.Serial}; status={adb.Status.Message}");
     await server.StopAsync();
+}
+
+static Task TestMediaHelpers()
+{
+    Require(MediaService.FriendlyAppName("SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify") == "Spotify", "AUMID empacotado.");
+    Require(MediaService.FriendlyAppName("chrome.exe") == "Chrome", "Executável.");
+    Require(MediaService.FriendlyAppName(@"C:\Program Files\VideoLAN\VLC\vlc.exe") == "Vlc", "Caminho completo.");
+    Require(MediaService.FriendlyAppName("Microsoft.ZuneMusic_8wekyb3d8bbwe!Microsoft.ZuneMusic") == "ZuneMusic", "Nome com ponto.");
+    Require(MediaService.FriendlyAppName(null) == "", "Nulo.");
+    var now = DateTimeOffset.UtcNow;
+    Require(MediaService.ComputePosition(10, now.AddSeconds(-5), 200, true, 1, now) == 15, "Extrapolação ao tocar.");
+    Require(MediaService.ComputePosition(10, now.AddSeconds(-5), 200, false, 1, now) == 10, "Pausado não avança.");
+    Require(MediaService.ComputePosition(198, now.AddSeconds(-30), 200, true, 1, now) == 200, "Limitado à duração.");
+    Require(MediaService.ComputePosition(10, default, 200, true, 1, now) == 10, "Sem data de atualização.");
+    foreach (var ok in new[] { "play_pause", "next", "previous" }) Require(MediaService.IsAllowedAction(ok), ok);
+    foreach (var bad in new[] { null, "", "PLAY_PAUSE", "seek", "cmd.exe", "next;calc" }) Require(!MediaService.IsAllowedAction(bad), "Aceitou " + bad);
+    Require(SystemVolume.ToPercent(0.456f) == 46 && SystemVolume.ToPercent(2f) == 100 && SystemVolume.ToPercent(-1f) == 0, "Escala de volume.");
+    return Task.CompletedTask;
+}
+
+static async Task TestMediaApi()
+{
+    var port = FindFreePort();
+    var store = NewStore(port);
+    await using var server = new LocalServer(new FakeStatsProvider(), store, new CommandService(store), new MediaService());
+    await server.StartAsync();
+    using var client = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}") };
+    Require((await client.GetAsync("/api/media")).StatusCode == HttpStatusCode.Unauthorized, "Mídia sem token.");
+    client.DefaultRequestHeaders.Add("X-PCMonitor-Token", server.ApiToken);
+    using var media = JsonDocument.Parse(await client.GetStringAsync("/api/media"));
+    var root = media.RootElement;
+    Require(root.TryGetProperty("available", out _) && root.TryGetProperty("title", out _) && root.TryGetProperty("volume", out _), "Formato de /api/media.");
+    var bad = await client.PostAsJsonAsync("/api/media/control", new { action = "cmd.exe /c calc" });
+    Require(bad.StatusCode == HttpStatusCode.BadRequest, "Ação arbitrária de mídia aceita.");
+    await Task.Delay(100);
+    var badVolume = await client.PostAsJsonAsync("/api/media/volume", new { level = 150 });
+    Require(badVolume.StatusCode == HttpStatusCode.BadRequest, "Volume fora da faixa aceito.");
+    Console.WriteLine($"      disponível={root.GetProperty("available")} sessão={root.GetProperty("hasSession")} " +
+                      $"app={root.GetProperty("app")} status={root.GetProperty("status")} volume={root.GetProperty("volume")}");
+    // The real volume is read but deliberately not changed by the test.
+    await server.StopAsync();
+}
+
+static Task TestButtonDefaults()
+{
+    var defaults = ButtonConfig.CreateDefaults();
+    Require(defaults.Count(x => !x.BuiltIn) == ButtonConfig.CustomSlots && ButtonConfig.CustomSlots == 12, "Slots personalizados.");
+    Require(defaults.Select(x => x.Id).Distinct(StringComparer.OrdinalIgnoreCase).Count() == defaults.Count, "IDs duplicados.");
+    foreach (var button in defaults)
+        Require(ButtonIcons.Keys.Contains(button.Icon), $"Ícone sem desenho no Android: {button.Id}={button.Icon}");
+    Require(ButtonConfig.DefaultIcon("media_play_pause") == "play_pause" && ButtonConfig.DefaultIcon("custom_1") == "", "Ícone padrão.");
+    Require(defaults.Single(x => x.Id == "lock_pc").Enabled == false, "Bloquear PC deve vir desligado.");
+    return Task.CompletedTask;
 }
 
 static ConfigStore NewStore(int port)

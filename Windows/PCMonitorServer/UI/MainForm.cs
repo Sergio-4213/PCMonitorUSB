@@ -247,7 +247,7 @@ public sealed class MainForm : Form
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
         root.Controls.Add(new Label { Text = T("Botões permitidos no celular", "Buttons available on the phone"), Dock = DockStyle.Fill, ForeColor = Foreground }, 0, 0);
-        _builtInButtons = new CheckedListBox { Dock = DockStyle.Fill, BackColor = Background, ForeColor = Foreground, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle };
+        _builtInButtons = new CheckedListBox { Dock = DockStyle.Fill, BackColor = Background, ForeColor = Foreground, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle, MultiColumn = true, ColumnWidth = 210 };
         foreach (var button in _config.Current.Buttons.Where(x => x.BuiltIn))
             _builtInButtons.Items.Add(new ButtonListItem(button.Id, AppLanguage.BuiltInButtonLabel(button.Id, button.Label)), button.Enabled);
         root.Controls.Add(_builtInButtons, 0, 1);
@@ -265,15 +265,21 @@ public sealed class MainForm : Form
         _customButtons.DefaultCellStyle.ForeColor = Foreground;
         _customButtons.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Enabled", HeaderText = T("Ativo", "Enabled"), FillWeight = 35 });
         _customButtons.Columns.Add("Label", T("Nome", "Name"));
-        _customButtons.Columns.Add(new DataGridViewTextBoxColumn { Name = "Icon", HeaderText = T("Ícone", "Icon"), FillWeight = 35 });
-        _customButtons.Columns.Add(new DataGridViewComboBoxColumn { Name = "Action", HeaderText = T("Ação", "Action"), DataSource = new[] { "none", "open_program", "open_url", "hotkey" } });
-        _customButtons.Columns.Add("Target", T("Programa, URL ou atalho (ex.: CTRL+ALT+F10)", "Program, URL, or shortcut (for example: CTRL+ALT+F10)"));
+        var iconColumn = new DataGridViewComboBoxColumn { Name = "Icon", HeaderText = T("Ícone", "Icon"), FillWeight = 45, FlatStyle = FlatStyle.Flat };
+        iconColumn.Items.AddRange(ButtonIcons.Keys.Cast<object>().ToArray());
+        _customButtons.Columns.Add(iconColumn);
+        _customButtons.Columns.Add(new DataGridViewComboBoxColumn { Name = "Action", HeaderText = T("Ação", "Action"), FillWeight = 55, FlatStyle = FlatStyle.Flat, DataSource = new[] { "none", "open_program", "open_url", "hotkey" } });
+        _customButtons.Columns.Add(new DataGridViewTextBoxColumn { Name = "Target", HeaderText = T("Programa, URL ou atalho (ex.: CTRL+ALT+F10)", "Program, URL, or shortcut (for example: CTRL+ALT+F10)"), FillWeight = 160 });
         foreach (var button in _config.Current.Buttons.Where(x => !x.BuiltIn))
-            _customButtons.Rows.Add(button.Enabled, button.Label, button.Icon, button.Action, button.Target ?? "");
+        {
+            var icon = ButtonIcons.Keys.Contains(button.Icon) ? button.Icon : "star";
+            _customButtons.Rows.Add(button.Enabled, button.Label, icon, button.Action, button.Target ?? "");
+        }
         root.Controls.Add(_customButtons, 0, 2);
         var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill };
         bottom.Controls.Add(ActionButton(T("Salvar botões", "Save buttons"), SaveButtons));
-        bottom.Controls.Add(new Label { Text = T("O celular envia somente o ID; os caminhos permanecem no PC.", "The phone sends only the ID; paths remain on the PC."), AutoSize = true, ForeColor = Muted, Padding = new Padding(12, 10, 0, 0) });
+        bottom.Controls.Add(ActionButton(T("Escolher programa…", "Choose program…"), ChooseProgramForSelectedRow));
+        bottom.Controls.Add(new Label { Text = T("O celular envia somente o ID; os caminhos ficam no PC. A posição, a cor e o ícone na tela são ajustados no próprio celular (aba DECK › EDITAR).", "The phone sends only the ID; paths stay on the PC. Position, color and icon on screen are set on the phone (DECK tab › EDIT)."), AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Muted, Padding = new Padding(12, 4, 0, 0) });
         root.Controls.Add(bottom, 0, 3);
         tab.Controls.Add(root);
         return tab;
@@ -548,12 +554,39 @@ public sealed class MainForm : Form
             customs[i].Enabled = Convert.ToBoolean(row.Cells["Enabled"].Value ?? false);
             customs[i].Label = Convert.ToString(row.Cells["Label"].Value)?.Trim() ?? T($"PERSONALIZADO {i + 1}", $"CUSTOM {i + 1}");
             var icon = Convert.ToString(row.Cells["Icon"].Value)?.Trim() ?? "";
-            customs[i].Icon = icon.Length <= 4 ? icon : icon[..4];
+            customs[i].Icon = ButtonIcons.Keys.Contains(icon) ? icon : "star";
             customs[i].Action = Convert.ToString(row.Cells["Action"].Value) ?? "none";
             customs[i].Target = Convert.ToString(row.Cells["Target"].Value)?.Trim();
         }
         _config.Save(config);
         MessageBox.Show(T("Botões salvos. O painel atualizará a lista automaticamente.", "Buttons saved. The panel will refresh the list automatically."), "PC Monitor USB", MessageBoxButtons.OK, MessageBoxIcon.Information);
+    }
+
+    private void ChooseProgramForSelectedRow(object? sender, EventArgs e)
+    {
+        var row = _customButtons.CurrentRow;
+        if (row is null)
+        {
+            MessageBox.Show(T("Selecione primeiro a linha do botão personalizado.", "Select the custom button row first."), "PC Monitor USB", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            return;
+        }
+        using var dialog = new OpenFileDialog
+        {
+            Title = T("Escolha o programa ou atalho", "Choose the program or shortcut"),
+            Filter = T("Programas e atalhos (*.exe;*.lnk)|*.exe;*.lnk", "Programs and shortcuts (*.exe;*.lnk)|*.exe;*.lnk"),
+            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)
+        };
+        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        row.Cells["Action"].Value = "open_program";
+        row.Cells["Target"].Value = dialog.FileName;
+        row.Cells["Enabled"].Value = true;
+        var label = Convert.ToString(row.Cells["Label"].Value) ?? "";
+        if (label.Length == 0 || label.StartsWith("PERSONALIZADO", StringComparison.OrdinalIgnoreCase) || label.StartsWith("CUSTOM", StringComparison.OrdinalIgnoreCase))
+        {
+            var name = Path.GetFileNameWithoutExtension(dialog.FileName).ToUpperInvariant();
+            row.Cells["Label"].Value = name.Length > 16 ? name[..16] : name;
+        }
+        if (Convert.ToString(row.Cells["Icon"].Value) is null or "star") row.Cells["Icon"].Value = "apps";
     }
 
     private void SaveSettings(object? sender, EventArgs e)
