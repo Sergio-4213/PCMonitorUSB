@@ -2,6 +2,18 @@ plugins {
     id 'com.android.application'
 }
 
+// Release signing is read from a properties file that never lives in the repository.
+// Default location: %LOCALAPPDATA%\PCMonitorUSB\signing\signing.properties
+// Override with the PCMONITOR_SIGNING_PROPERTIES environment variable.
+// Keys: storeFile, storePassword, keyAlias, keyPassword.
+// Without the file, assembleRelease still works and produces an unsigned APK.
+def signingProps = new Properties()
+def signingPath = System.getenv('PCMONITOR_SIGNING_PROPERTIES') ?:
+        (System.getenv('LOCALAPPDATA') ? "${System.getenv('LOCALAPPDATA')}/PCMonitorUSB/signing/signing.properties" : null)
+def signingFile = signingPath ? file(signingPath) : null
+def hasSigning = signingFile != null && signingFile.isFile()
+if (hasSigning) signingFile.withInputStream { signingProps.load(it) }
+
 android {
     namespace 'com.pcmonitorusb'
     compileSdk 34
@@ -10,8 +22,21 @@ android {
         applicationId 'com.pcmonitorusb'
         minSdk 21
         targetSdk 34
-        versionCode 13
-        versionName '2.3.3'
+        versionCode 15
+        versionName '2.4.0'
+    }
+
+    signingConfigs {
+        if (hasSigning) {
+            release {
+                storeFile file(signingProps.getProperty('storeFile'))
+                storePassword signingProps.getProperty('storePassword')
+                keyAlias signingProps.getProperty('keyAlias')
+                keyPassword signingProps.getProperty('keyPassword')
+                enableV1Signing true
+                enableV2Signing true
+            }
+        }
     }
 
     buildTypes {
@@ -19,6 +44,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (hasSigning) signingConfig signingConfigs.release
         }
     }
 

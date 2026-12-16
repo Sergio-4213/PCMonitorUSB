@@ -1,6 +1,9 @@
 package com.pcmonitorusb;
 
 import android.app.Activity;
+import android.app.ActivityManager;
+import android.app.AlarmManager;
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -8,12 +11,15 @@ import android.content.res.Configuration;
 import android.net.ConnectivityManager;
 import android.net.NetworkInfo;
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
 import android.os.SystemClock;
 import android.text.format.DateFormat;
 import android.util.Log;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -27,6 +33,10 @@ import com.pcmonitorusb.model.PanelConfig;
 import com.pcmonitorusb.model.StatsSnapshot;
 import com.pcmonitorusb.network.ApiClient;
 import com.pcmonitorusb.network.WakeOnLanSender;
+import com.pcmonitorusb.os.AdminPanel;
+import com.pcmonitorusb.os.BatteryMonitor;
+import com.pcmonitorusb.os.DedicatedMode;
+import com.pcmonitorusb.os.EventLog;
 import com.pcmonitorusb.theme.AccentPalette;
 import com.pcmonitorusb.theme.PanelTheme;
 
@@ -38,8 +48,14 @@ import java.util.Map;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 
-public final class MainActivity extends Activity {
+public final class MainActivity extends Activity implements AdminPanel.Host, BatteryMonitor.Listener {
     private static final String LOG_TAG = "PCMonitorUSB";
+    private static final String DISPLAY_PREFS = "display";
+    private static final long ADMIN_HOLD_MS = 3000;
+    private static final long IDLE_DIM_AFTER_MS = 2 * 60 * 1000L;
+    private static final long IDLE_CHECK_MS = 20 * 1000L;
+    private static final float IDLE_BRIGHTNESS = 0.06f;
+    private static final float HOT_BRIGHTNESS = 0.06f;
     private static final int COLOR_NORMAL = Color.rgb(102, 217, 142);
     private static final int COLOR_ELEVATED = Color.rgb(242, 166, 64);
     private static final int COLOR_CRITICAL = Color.rgb(238, 84, 84);
@@ -116,6 +132,26 @@ public final class MainActivity extends Activity {
     private Button wakeButton;
     private TextView wakeComputer;
     private TextView wakeStatus;
+    private boolean dedicated;
+    private boolean connectedState;
+    private BatteryMonitor battery;
+    private AdminPanel adminPanel;
+    private float userBrightness = -1f;
+    private boolean idleDimmed;
+    private long lastTouch = SystemClock.elapsedRealtime();
+    private final Runnable adminHold = () -> { if (!destroyed && adminPanel != null) adminPanel.open(); };
+
+    private final Runnable idleTask = new Runnable() {
+        @Override public void run() {
+            if (destroyed) return;
+            boolean pcAway = wakePanel != null && (wakePanel.getVisibility() == View.VISIBLE || consecutiveFailures >= 3);
+            if (pcAway && !idleDimmed && SystemClock.elapsedRealtime() - lastTouch > IDLE_DIM_AFTER_MS) {
+                idleDimmed = true;
+                applyBrightness();
+            }
+            ui.postDelayed(this, IDLE_CHECK_MS);
+        }
+    };
 
     private final Runnable pollTask = new Runnable() {
         @Override public void run() {
@@ -131,6 +167,8 @@ public final class MainActivity extends Activity {
                     lastConfigFetch = now;
                 }
                 lastStats = stats;
+                if (!connectedState) EventLog.add("Conectado ao servidor por USB");
+                connectedState = true;
                 consecutiveFailures = 0;
                 lastSuccess = now;
                 final PanelConfig updatedConfig = freshConfig;
@@ -143,12 +181,19 @@ public final class MainActivity extends Activity {
                     }
                     renderStats(stats);
                 });
-            } catch (Exception ignored) {
+            } catch (Exception failure) {
                 consecutiveFailures++;
+                if (consecutiveFailures == 3) {
+                    if (connectedState) EventLog.add("Conexão perdida: " + failure.getClass().getSimpleName() + " " + failure.getMessage());
+                    connectedState = false;
+                }
                 if (consecutiveFailures >= 3) ui.post(() -> showDisconnected());
             } finally {
                 if (!destroyed) {
-                    int delay = Math.max(500, Math.min(2000, panelConfig.updateIntervalMs));
+                    int base = Math.max(500, Math.min(2000, panelConfig.updateIntervalMs));
+                    // Back off while the PC is away (off, sleeping, cable out) to save CPU and battery;
+                    // capped at 4 s so the panel still returns quickly when the server comes back.
+                    int delay = consecutiveFailures < 3 ? base : Math.min(4000, base * (consecutiveFailures - 1));
                     worker.schedule(this, delay, TimeUnit.MILLISECONDS);
                 }
             }
@@ -183,16 +228,29 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         worker.setRemoveOnCancelPolicy(true);
+        dedicated = DedicatedMode.isEnabled(this);
+        EventLog.add("Painel iniciado" + (dedicated ? " (modo dedicado)" : ""));
         applyIntent(getIntent());
         panelConfig = loadWakeConfiguration();
+        SharedPreferences display = getSharedPreferences(DISPLAY_PREFS, MODE_PRIVATE);
+        userBrightness = display.getFloat("brightness", -1f);
+        protectionEnabled = display.getBoolean("protection", dedicated);
+        adminPanel = new AdminPanel(this, this);
+        battery = new BatteryMonitor(this, this);
+        applyKioskWindow();
         bindLayout();
         enterImmersiveMode();
+        applyBrightness();
+        battery.start();
         ui.postDelayed(protectionTask, PROTECTION_INTERVAL_MS);
+        ui.postDelayed(idleTask, IDLE_CHECK_MS);
         worker.execute(pollTask);
     }
 
     @Override protected void onResume() {
         super.onResume();
+        boolean nowDedicated = DedicatedMode.isEnabled(this);
+        if (nowDedicated != dedicated) onDedicatedModeChanged();
         clockPattern = DateFormat.is24HourFormat(this) ? "HH:mm:ss" : "hh:mm:ss a";
         clockRunning = true;
         ui.removeCallbacks(clockTask);
@@ -230,7 +288,133 @@ public final class MainActivity extends Activity {
         destroyed = true;
         ui.removeCallbacksAndMessages(null);
         worker.shutdownNow();
+        if (battery != null) battery.stop();
         super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        // As the device home screen there is nothing "behind" the panel; Back must not leave it.
+        if (!dedicated) super.onBackPressed();
+    }
+
+    @Override public boolean dispatchTouchEvent(MotionEvent event) {
+        lastTouch = SystemClock.elapsedRealtime();
+        if (idleDimmed) {
+            idleDimmed = false;
+            applyBrightness();
+        }
+        return super.dispatchTouchEvent(event);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyKioskWindow() {
+        Window window = getWindow();
+        if (dedicated) {
+            // Show the panel directly after boot / over a non-secure keyguard and keep the display on.
+            if (Build.VERSION.SDK_INT >= 27) {
+                setShowWhenLocked(true);
+                setTurnScreenOn(true);
+            } else {
+                window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+                        | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+            }
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        } else {
+            if (Build.VERSION.SDK_INT >= 27) {
+                setShowWhenLocked(false);
+                setTurnScreenOn(false);
+            } else {
+                window.clearFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                        | WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD
+                        | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
+            }
+        }
+    }
+
+    private void applyBrightness() {
+        float value = userBrightness;
+        boolean hot = battery != null && battery.alertLevel() >= 2;
+        if (hot) value = HOT_BRIGHTNESS;
+        else if (idleDimmed) value = value < 0 ? IDLE_BRIGHTNESS : Math.min(value, IDLE_BRIGHTNESS);
+        WindowManager.LayoutParams params = getWindow().getAttributes();
+        if (params.screenBrightness != value) {
+            params.screenBrightness = value;
+            getWindow().setAttributes(params);
+        }
+    }
+
+    // ---- AdminPanel.Host -------------------------------------------------------------------
+
+    @Override public void setPanelBrightness(float value) {
+        setActivityBrightness(value);
+    }
+
+    @Override public void restartPanel() {
+        EventLog.add("Reinício do painel solicitado");
+        Intent restart = new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        int flags = PendingIntent.FLAG_CANCEL_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
+        PendingIntent pending = PendingIntent.getActivity(this, 1, restart, flags);
+        AlarmManager alarms = (AlarmManager) getSystemService(Context.ALARM_SERVICE);
+        if (alarms != null) alarms.set(AlarmManager.ELAPSED_REALTIME, SystemClock.elapsedRealtime() + 600, pending);
+        finishAffinity();
+        Process.killProcess(Process.myPid());
+    }
+
+    @Override public void onDedicatedModeChanged() {
+        dedicated = DedicatedMode.isEnabled(this);
+        applyKioskWindow();
+        if (!destroyed) bindLayout();
+        enterImmersiveMode();
+    }
+
+    @Override public String diagnosticsText() {
+        StringBuilder out = new StringBuilder(640);
+        String version = "--";
+        try { version = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
+        out.append("PCMonitorOS / PCMonitorUSB ").append(version).append('\n');
+        out.append("Modo dedicado: ").append(dedicated ? "ATIVO" : "desativado").append('\n');
+        out.append("Aparelho: ").append(Build.MANUFACTURER).append(' ').append(Build.MODEL)
+                .append(" • Android ").append(Build.VERSION.RELEASE).append(" (API ").append(Build.VERSION.SDK_INT).append(")\n");
+        long since = lastSuccess == 0 ? -1 : (SystemClock.elapsedRealtime() - lastSuccess) / 1000;
+        out.append("Servidor: ").append(connectedState ? "conectado" : "desconectado")
+                .append(" • última resposta: ").append(since < 0 ? "nunca" : since + " s")
+                .append(" • falhas seguidas: ").append(consecutiveFailures).append('\n');
+        if (battery != null) {
+            out.append(String.format(Locale.US, "Bateria: %d%% • %.1f °C • %d mV%n", battery.level, battery.temperatureC, battery.voltageMv));
+            out.append("Saúde: ").append(battery.healthLabel()).append(" • ").append(battery.statusLabel()).append('\n');
+        }
+        ActivityManager manager = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
+        if (manager != null) {
+            ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
+            manager.getMemoryInfo(memory);
+            out.append(String.format(Locale.US, "RAM livre: %d / %d MB%s%n", memory.availMem / 1048576, memory.totalMem / 1048576, memory.lowMemory ? " (BAIXA)" : ""));
+            out.append(String.format(Locale.US, "Memória do painel: %d MB (heap Java)%n",
+                    (Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / 1048576));
+        }
+        long uptime = SystemClock.elapsedRealtime() / 1000;
+        out.append(String.format(Locale.US, "Tempo ligado: %dh %02dmin%n", uptime / 3600, (uptime % 3600) / 60));
+        out.append("Brilho do painel: ").append(userBrightness < 0 ? "sistema" : Math.round(userBrightness * 100) + "%")
+                .append(idleDimmed ? " (reduzido por ociosidade)" : "").append('\n');
+        out.append("Proteção de tela: ").append(protectionEnabled ? "ativa" : "desativada");
+        return out.toString();
+    }
+
+    // ---- BatteryMonitor.Listener -----------------------------------------------------------
+
+    @Override public void onBatteryChanged(BatteryMonitor monitor) {
+        ui.post(() -> {
+            if (destroyed || message == null) return;
+            applyBrightness();
+            int alert = monitor.alertLevel();
+            String temp = String.format(Locale.US, "%.1f°C", monitor.temperatureC);
+            if (alert >= 2) setText(message, getString(R.string.battery_hot, temp));
+            else if (alert == 1) setText(message, getString(R.string.battery_warm, temp));
+            else {
+                CharSequence current = message.getText();
+                if (current.length() > 0 && (current.toString().contains("°C"))) setText(message, "");
+            }
+        });
     }
 
     private void applyIntent(Intent intent) {
@@ -299,6 +483,11 @@ public final class MainActivity extends Activity {
         modeControl.setOnClickListener(v -> { controlMode = true; applyMode(); });
         wakeButton.setOnClickListener(this::sendWakeOnLan);
         findViewById(R.id.menu_button).setOnClickListener(this::showMenu);
+        bindAdminGesture();
+        if (dedicated) {
+            boolean landscape = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
+            setText(findViewById(R.id.app_title), getString(landscape ? R.string.app_header_os_landscape : R.string.app_header_os));
+        }
         bindCommandButtons();
         applyPanelConfig(panelConfig);
         applyMode();
@@ -306,6 +495,27 @@ public final class MainActivity extends Activity {
             showConnected();
             renderStats(lastStats);
         } else showDisconnected();
+    }
+
+    /** Holding the logo for 3 s opens the PIN-protected admin panel. */
+    private void bindAdminGesture() {
+        View logo = findViewById(R.id.brand_logo);
+        logo.setOnTouchListener((view, event) -> {
+            switch (event.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    view.setAlpha(0.6f);
+                    ui.removeCallbacks(adminHold);
+                    ui.postDelayed(adminHold, ADMIN_HOLD_MS);
+                    return true;
+                case MotionEvent.ACTION_UP:
+                case MotionEvent.ACTION_CANCEL:
+                    view.setAlpha(1f);
+                    ui.removeCallbacks(adminHold);
+                    return true;
+                default:
+                    return true;
+            }
+        });
     }
 
     private void bindCommandButtons() {
@@ -548,6 +758,10 @@ public final class MainActivity extends Activity {
         controlPanel.setAlpha(1f);
         if (getString(R.string.connection_lost).contentEquals(message.getText())) setText(message, "");
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        if (idleDimmed) {
+            idleDimmed = false;
+            applyBrightness();
+        }
     }
 
     private void showDisconnected() {
@@ -579,7 +793,7 @@ public final class MainActivity extends Activity {
             modeBar.setVisibility(View.VISIBLE);
             if (returningFromWakeScreen) applyMode();
         }
-        if (!config.wakeOnLanEnabled && (lastSuccess == 0 || SystemClock.elapsedRealtime() - lastSuccess > 30000))
+        if (!dedicated && !config.wakeOnLanEnabled && (lastSuccess == 0 || SystemClock.elapsedRealtime() - lastSuccess > 30000))
             getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
@@ -640,24 +854,26 @@ public final class MainActivity extends Activity {
         popup.getMenu().add(0, 2, 1, getString(R.string.brightness_low));
         popup.getMenu().add(0, 3, 2, getString(R.string.brightness_minimum));
         popup.getMenu().add(0, 4, 3, protectionEnabled ? getString(R.string.disable_protection) : getString(R.string.enable_protection));
+        popup.getMenu().add(0, 5, 4, getString(R.string.admin_title));
         popup.setOnMenuItemClickListener(item -> {
             if (item.getItemId() == 1) setActivityBrightness(1f);
             else if (item.getItemId() == 2) setActivityBrightness(0.28f);
             else if (item.getItemId() == 3) setActivityBrightness(0.06f);
             else if (item.getItemId() == 4) {
                 protectionEnabled = !protectionEnabled;
+                getSharedPreferences(DISPLAY_PREFS, MODE_PRIVATE).edit().putBoolean("protection", protectionEnabled).apply();
                 if (!protectionEnabled) { root.setTranslationX(0); root.setTranslationY(0); }
                 showTemporaryMessage(getString(protectionEnabled ? R.string.protection_enabled : R.string.protection_disabled));
-            }
+            } else if (item.getItemId() == 5) adminPanel.open();
             return true;
         });
         popup.show();
     }
 
     private void setActivityBrightness(float value) {
-        WindowManager.LayoutParams params = getWindow().getAttributes();
-        params.screenBrightness = value;
-        getWindow().setAttributes(params);
+        userBrightness = value;
+        getSharedPreferences(DISPLAY_PREFS, MODE_PRIVATE).edit().putFloat("brightness", value).apply();
+        applyBrightness();
     }
 
     private void updateClock() {

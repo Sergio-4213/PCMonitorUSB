@@ -20,11 +20,41 @@
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTask"
+            android:stateNotNeeded="true"
             android:screenOrientation="unspecified">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!--
+            PCMonitorOS dedicated mode. Disabled by default so the conventional app is unchanged.
+            Enable: admin panel, or `adb shell pm enable com.pcmonitorusb/com.pcmonitorusb.DedicatedHome`.
+            Disable: admin panel, or `adb shell pm disable com.pcmonitorusb/com.pcmonitorusb.DedicatedHome`.
+        -->
+        <activity-alias
+            android:name=".DedicatedHome"
+            android:enabled="false"
+            android:exported="true"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- ADB-only switch for dedicated mode: DUMP is held by the adb shell, not by normal apps. -->
+        <receiver
+            android:name=".os.ProvisionReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.pcmonitorusb.action.ENABLE_DEDICATED" />
+                <action android:name="com.pcmonitorusb.action.DISABLE_DEDICATED" />
+                <action android:name="com.pcmonitorusb.action.DEDICATED_STATUS" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

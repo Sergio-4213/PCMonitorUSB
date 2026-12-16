@@ -10,9 +10,9 @@
     tools:ignore="ButtonStyle,HardcodedText,NestedWeights">
 
     <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:orientation="horizontal">
-        <ImageView android:layout_width="36dp" android:layout_height="36dp" android:layout_marginEnd="9dp" android:contentDescription="PC Monitor USB" android:src="@mipmap/ic_launcher" />
+        <ImageView android:id="@+id/brand_logo" android:layout_width="36dp" android:layout_height="36dp" android:layout_marginEnd="9dp" android:contentDescription="PC Monitor USB" android:src="@mipmap/ic_launcher" />
         <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:gravity="center_vertical" android:orientation="vertical">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/app_header" android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold" />
+            <TextView android:id="@+id/app_title" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/app_header" android:textColor="@color/text_primary" android:textSize="17sp" android:textStyle="bold" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="@string/usb_display" android:tag="theme_accent" android:textColor="@color/accent" android:textSize="9sp" android:textStyle="bold" />
         </LinearLayout>
         <TextView android:id="@+id/clock_value" android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_marginStart="4dp" android:layout_marginEnd="10dp" android:fontFamily="monospace" android:gravity="center" android:maxLines="1" android:text="00:00:00" android:textColor="@color/text_primary" android:textSize="14sp" android:textStyle="bold" />

@@ -13,3 +13,6 @@ config.json
 *.zip
 *.user
 *.suo
+
+# PCMonitorOS build output (APK/EXE are published as release assets, not committed)
+dist/
