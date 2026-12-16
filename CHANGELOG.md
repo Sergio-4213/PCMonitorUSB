@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.5.1 — Programa do Windows: editor de botões e interface
+
+Só o programa do PC muda; o APK 2.5.0 continua compatível.
+
+### Novo / New
+- **Aba Botões redesenhada como editor de Stream Deck:** lista com ícone, nome, descrição e estado de cada
+  botão (NO CELULAR / DESLIGADO / VERIFICAR) e, ao lado, um editor com prévia do botão como no celular.
+- Botões personalizados em 3 passos: **Abrir programa** (Procurar… .exe/.lnk), **Abrir site** (o nome vira o
+  do site, ex.: YOUTUBE) ou **Atalho de teclado**, que é **gravado pressionando as teclas** — sem digitar.
+  **Tecla livre ▾** oferece F13–F24 (não existem no teclado; ideais para OBS, Discord e jogos).
+- 32 ícones iguais aos do celular para escolher com um clique; **Testar no PC** executa o botão antes de salvar
+  (atalhos esperam 2 s para você clicar na janela certa); **Limpar este botão** libera a vaga.
+- Verificação em tempo real ("Pronto: abre spotify.exe", "Arquivo não encontrado"…), aviso antes de salvar
+  botões ligados que não funcionam, **Desfazer alterações** e **Ctrl+S**.
+- Atalhos aceitam F1–F24, NUM0–NUM9, INSERT, PRTSC e PAUSE.
+
+### Melhorado / Improved
+- Cabeçalho com indicadores de SERVIDOR e CELULAR; barra de abas escura sem a faixa branca.
+- Configurações separadas em seções (Conexão, Aplicativo, Celular, O que aparece no painel, Alertas).
+- Botões com destaque no botão principal de cada tela e efeito ao passar o mouse.
+
+### Segurança / Security
+- Nada muda na API: o celular continua enviando só o identificador do botão. "Testar no PC" só existe na
+  janela local do Windows.
+
+
 ## 2.5.0 — Mídia e Stream Deck
 
 Servidor e APK precisam estar na mesma versão principal (2.5). O APK 2.5 continua funcionando com

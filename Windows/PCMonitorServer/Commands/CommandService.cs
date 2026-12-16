@@ -26,30 +26,7 @@ public sealed class CommandService
             if (button is null)
                 return Fail("Comando não permitido ou desativado.");
 
-            var success = button.Action.ToLowerInvariant() switch
-            {
-                "media_play_pause" => InputSender.Tap(0xB3),
-                "media_next" => InputSender.Tap(0xB0),
-                "media_previous" => InputSender.Tap(0xB1),
-                "volume_up" => InputSender.Tap(0xAF),
-                "volume_down" => InputSender.Tap(0xAE),
-                "mute" => InputSender.Tap(0xAD),
-                "show_desktop" => InputSender.Shortcut([0x5B, 0x44]),
-                "screenshot" => InputSender.Shortcut([0x5B, 0x10, 0x53]),
-                "task_view" => InputSender.Shortcut([0x5B, 0x09]),
-                "lock_pc" => LockWorkStation(),
-                "open_explorer" => StartExecutable("explorer.exe"),
-                "open_calculator" => StartExecutable("calc.exe"),
-                "open_settings" => StartExecutable("ms-settings:"),
-                "open_task_manager" => StartExecutable("taskmgr.exe"),
-                "open_steam" => OpenSteam(),
-                "open_amd" => OpenAmd(),
-                "open_program" when !button.BuiltIn => OpenConfiguredProgram(button.Target),
-                "open_url" when !button.BuiltIn => OpenConfiguredUrl(button.Target),
-                "hotkey" when !button.BuiltIn => InputSender.ConfiguredShortcut(button.Target),
-                _ => false
-            };
-
+            var success = Run(button);
             if (!success) return Fail("A ação não pôde ser executada.");
             SimpleLog.Info($"Comando executado: {button.Id}.");
             return new CommandResult(true);
@@ -58,6 +35,51 @@ public sealed class CommandService
         {
             SimpleLog.Error($"Erro de comando: {commandId}.", ex);
             return new CommandResult(false, T("Falha ao executar o comando.", "Command failed."));
+        }
+    }
+
+    private static bool Run(ButtonConfig button) => button.Action.ToLowerInvariant() switch
+    {
+        "media_play_pause" => InputSender.Tap(0xB3),
+        "media_next" => InputSender.Tap(0xB0),
+        "media_previous" => InputSender.Tap(0xB1),
+        "volume_up" => InputSender.Tap(0xAF),
+        "volume_down" => InputSender.Tap(0xAE),
+        "mute" => InputSender.Tap(0xAD),
+        "show_desktop" => InputSender.Shortcut([0x5B, 0x44]),
+        "screenshot" => InputSender.Shortcut([0x5B, 0x10, 0x53]),
+        "task_view" => InputSender.Shortcut([0x5B, 0x09]),
+        "lock_pc" => LockWorkStation(),
+        "open_explorer" => StartExecutable("explorer.exe"),
+        "open_calculator" => StartExecutable("calc.exe"),
+        "open_settings" => StartExecutable("ms-settings:"),
+        "open_task_manager" => StartExecutable("taskmgr.exe"),
+        "open_steam" => OpenSteam(),
+        "open_amd" => OpenAmd(),
+        "open_program" when !button.BuiltIn => OpenConfiguredProgram(button.Target),
+        "open_url" when !button.BuiltIn => OpenConfiguredUrl(button.Target),
+        "hotkey" when !button.BuiltIn => InputSender.ConfiguredShortcut(button.Target),
+        _ => false
+    };
+
+    /// <summary>
+    /// Runs a button from the PC window ("Testar no PC"), even before it is saved or enabled.
+    /// Only the local UI calls this; the API always goes through <see cref="Execute"/>.
+    /// </summary>
+    public CommandResult Test(ButtonConfig button)
+    {
+        try
+        {
+            if (!IsAvailable(button))
+                return new CommandResult(false, T("Configuração incompleta ou destino não encontrado.", "Incomplete setup or target not found."));
+            return Run(button)
+                ? new CommandResult(true)
+                : new CommandResult(false, T("A ação não pôde ser executada.", "The action could not be run."));
+        }
+        catch (Exception ex)
+        {
+            SimpleLog.Error($"Erro ao testar o botão {button.Id}.", ex);
+            return new CommandResult(false, ex.Message);
         }
     }
 
@@ -93,7 +115,7 @@ public sealed class CommandService
         return StartExecutable(target!);
     }
 
-    private static bool IsAllowedProgram(string? target)
+    internal static bool IsAllowedProgram(string? target)
     {
         if (string.IsNullOrWhiteSpace(target)) return false;
         try
@@ -106,7 +128,7 @@ public sealed class CommandService
         catch { return false; }
     }
 
-    private static bool IsAllowedUrl(string? target) =>
+    internal static bool IsAllowedUrl(string? target) =>
         Uri.TryCreate(target, UriKind.Absolute, out var uri) &&
         (uri.Scheme.Equals(Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase) ||
          uri.Scheme.Equals(Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
@@ -192,7 +214,8 @@ internal static class InputSender
         ["WIN"] = 0x5B, ["WINDOWS"] = 0x5B, ["ENTER"] = 0x0D, ["ESC"] = 0x1B,
         ["SPACE"] = 0x20, ["TAB"] = 0x09, ["UP"] = 0x26, ["DOWN"] = 0x28,
         ["LEFT"] = 0x25, ["RIGHT"] = 0x27, ["HOME"] = 0x24, ["END"] = 0x23,
-        ["PGUP"] = 0x21, ["PGDN"] = 0x22, ["DELETE"] = 0x2E, ["BACKSPACE"] = 0x08
+        ["PGUP"] = 0x21, ["PGDN"] = 0x22, ["DELETE"] = 0x2E, ["BACKSPACE"] = 0x08,
+        ["INSERT"] = 0x2D, ["INS"] = 0x2D, ["PRTSC"] = 0x2C, ["PRINTSCREEN"] = 0x2C, ["PAUSE"] = 0x13
     };
 
     public static bool Tap(ushort key) => Shortcut([key]);
@@ -209,6 +232,11 @@ internal static class InputSender
     public static bool ConfiguredShortcut(string? text) => TryParseShortcut(text, out var keys) && Shortcut(keys);
     public static bool CanParseShortcut(string? text) => TryParseShortcut(text, out _);
 
+    /// <summary>Upper case, no spaces: " ctrl + shift + f13 " becomes "CTRL+SHIFT+F13".</summary>
+    public static string NormalizeShortcut(string? text) =>
+        string.Join("+", (text ?? "").Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)
+            .Select(x => x.ToUpperInvariant()));
+
     private static bool TryParseShortcut(string? text, out ushort[] keys)
     {
         keys = Array.Empty<ushort>();
@@ -220,8 +248,10 @@ internal static class InputSender
         {
             if (NamedKeys.TryGetValue(part, out var named)) parsed.Add(named);
             else if (part.Length == 1 && char.IsLetterOrDigit(part[0])) parsed.Add(char.ToUpperInvariant(part[0]));
-            else if (part.Length is 2 or 3 && part[0] is 'F' or 'f' && int.TryParse(part[1..], out var f) && f is >= 1 and <= 12)
+            else if (part.Length is 2 or 3 && part[0] is 'F' or 'f' && int.TryParse(part[1..], out var f) && f is >= 1 and <= 24)
                 parsed.Add((ushort)(0x70 + f - 1));
+            else if (part.Length == 4 && part.StartsWith("NUM", StringComparison.OrdinalIgnoreCase) && char.IsDigit(part[3]))
+                parsed.Add((ushort)(0x60 + part[3] - '0'));
             else return false;
         }
         keys = parsed.ToArray();

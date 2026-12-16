@@ -65,7 +65,7 @@ internal static class Program
         adb.Start();
         try
         {
-            using var form = new MainForm(config, hardware, server, adb, args.Contains("--minimized", StringComparer.OrdinalIgnoreCase));
+            using var form = new MainForm(config, hardware, server, adb, args.Contains("--minimized", StringComparer.OrdinalIgnoreCase), commands);
             Application.Run(form);
         }
         finally

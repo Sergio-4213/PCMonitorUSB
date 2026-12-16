@@ -337,7 +337,7 @@ static Task TestWindowLayout()
             Directory.CreateDirectory(Path.GetDirectoryName(dummyAdb)!);
             File.WriteAllBytes(dummyAdb, []);
             var adb = new AdbManager(store, server, dummyAdb);
-            using var form = new MainForm(store, hardware, server, adb, false)
+            using var form = new MainForm(store, hardware, server, adb, false, commands)
             {
                 Size = new Size(947, 844), StartPosition = FormStartPosition.Manual,
                 Location = new Point(-32000, -32000)
@@ -363,6 +363,35 @@ static Task TestWindowLayout()
             Require(saveBounds.Left >= 0 && saveBounds.Top >= 0 &&
                     saveBounds.Right <= form.ClientSize.Width && saveBounds.Bottom <= form.ClientSize.Height,
                 "O botão Salvar ficou fora da janela.");
+
+            // Buttons tab: list + editor, then turn custom_1 into a recorded shortcut and save it.
+            tabs.SelectedIndex = 2;
+            Application.DoEvents();
+            var editor = Descendants(form).OfType<ButtonsEditor>().Single();
+            SaveCapture(form, "buttons-list-2.5.1.png");
+            editor.Select("custom_1");
+            Descendants(editor).OfType<RadioButton>().Single(x => x.Text == "Atalho de teclado").Checked = true;
+            Descendants(editor).OfType<HotkeyBox>().Single().SetCombo("ctrl + f13", notify: true);
+            Application.DoEvents();
+            SaveCapture(form, "buttons-hotkey-2.5.1.png");
+            Require(editor.HasUnsavedChanges, "Editar o botão deveria marcar alterações pendentes.");
+            editor.Save();
+            var saved = store.Current.Buttons.Single(x => x.Id == "custom_1");
+            Require(saved.Enabled && saved.Action == "hotkey" && saved.Target == "CTRL+F13" && saved.Icon == "keyboard",
+                $"Botão salvo incorreto: {saved.Enabled} {saved.Action} {saved.Target} {saved.Icon}");
+            Require(!editor.HasUnsavedChanges, "Depois de salvar não deveria haver alterações pendentes.");
+            editor.Select("custom_2");
+            Descendants(editor).OfType<RadioButton>().Single(x => x.Text == "Abrir site").Checked = true;
+            Descendants(editor).OfType<TextBox>().Single(x => x.PlaceholderText == "https://").Text = "https://www.youtube.com/";
+            Application.DoEvents();
+            SaveCapture(form, "buttons-url-2.5.1.png");
+            editor.Save();
+            var site = store.Current.Buttons.Single(x => x.Id == "custom_2");
+            Require(site.Enabled && site.Action == "open_url" && site.Label == "YOUTUBE" && site.Icon == "globe",
+                $"Botão de site salvo incorreto: {site.Enabled} {site.Action} {site.Label} {site.Icon}");
+            editor.Select("media_play_pause");
+            Application.DoEvents();
+            SaveCapture(form, "buttons-builtin-2.5.1.png");
 
             tabs.SelectedIndex = 0;
             Application.DoEvents();
@@ -473,8 +502,22 @@ static Task TestButtonDefaults()
     foreach (var button in defaults)
         Require(ButtonIcons.Keys.Contains(button.Icon), $"Ícone sem desenho no Android: {button.Id}={button.Icon}");
     Require(ButtonConfig.DefaultIcon("media_play_pause") == "play_pause" && ButtonConfig.DefaultIcon("custom_1") == "", "Ícone padrão.");
+    Require(InputSender.CanParseShortcut("CTRL+SHIFT+F13") && InputSender.CanParseShortcut("WIN+NUM5") && InputSender.CanParseShortcut("PRTSC"), "Atalhos F13–F24, teclado numérico e PrintScreen.");
+    Require(!InputSender.CanParseShortcut("CTRL+F25") && !InputSender.CanParseShortcut("CTRL+;") && !InputSender.CanParseShortcut("powershell"), "Atalho inválido aceito.");
+    Require(InputSender.NormalizeShortcut(" ctrl + shift + f13 ") == "CTRL+SHIFT+F13", "Normalização do atalho.");
     Require(defaults.Single(x => x.Id == "lock_pc").Enabled == false, "Bloquear PC deve vir desligado.");
     return Task.CompletedTask;
+}
+
+
+static void SaveCapture(Form form, string name)
+{
+    var output = Path.Combine(Path.GetTempPath(), "PCMonitorUSBTests", name);
+    Directory.CreateDirectory(Path.GetDirectoryName(output)!);
+    using var bitmap = new Bitmap(form.ClientSize.Width, form.ClientSize.Height);
+    form.DrawToBitmap(bitmap, form.ClientRectangle);
+    bitmap.Save(output);
+    Console.WriteLine("      Captura=" + output);
 }
 
 static ConfigStore NewStore(int port)

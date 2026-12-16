@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Security.Principal;
 using System.Text;
 using PCMonitorUSB.ADB;
+using PCMonitorUSB.Commands;
 using PCMonitorUSB.Config;
 using PCMonitorUSB.Core;
 using PCMonitorUSB.Server;
@@ -28,6 +29,7 @@ public sealed class MainForm : Form
     private readonly HardwareMonitor _hardware;
     private readonly LocalServer _server;
     private readonly AdbManager _adb;
+    private readonly CommandService? _commands;
     private readonly NotifyIcon _tray;
     private readonly System.Windows.Forms.Timer _uiTimer;
     private readonly bool _forceMinimized;
@@ -45,8 +47,9 @@ public sealed class MainForm : Form
     private ToolStripMenuItem _trayConnectionStatus = null!;
     private Button _serverToggleButton = null!;
     private DataGridView _sensorGrid = null!;
-    private CheckedListBox _builtInButtons = null!;
-    private DataGridView _customButtons = null!;
+    private ButtonsEditor _buttonsEditor = null!;
+    private Label _chipServer = null!;
+    private Label _chipPhone = null!;
     private NumericUpDown _port = null!;
     private ComboBox _interval = null!;
     private ComboBox _language = null!;
@@ -60,12 +63,13 @@ public sealed class MainForm : Form
     private NumericUpDown _gpuElevated = null!;
     private NumericUpDown _gpuCritical = null!;
 
-    public MainForm(ConfigStore config, HardwareMonitor hardware, LocalServer server, AdbManager adb, bool forceMinimized)
+    public MainForm(ConfigStore config, HardwareMonitor hardware, LocalServer server, AdbManager adb, bool forceMinimized, CommandService? commands = null)
     {
         _config = config;
         _hardware = hardware;
         _server = server;
         _adb = adb;
+        _commands = commands;
         _forceMinimized = forceMinimized;
 
         Text = "PC Monitor USB";
@@ -113,9 +117,15 @@ public sealed class MainForm : Form
         var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, Padding = new Padding(18), BackColor = Background };
         root.RowStyles.Add(new RowStyle(SizeType.Absolute, 82));
         root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, BackColor = Background };
+        var header = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, BackColor = Background };
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 66));
         header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+        header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+        var chips = new FlowLayoutPanel { AutoSize = true, WrapContents = false, BackColor = Background, Anchor = AnchorStyles.Right, Margin = new Padding(0, 22, 0, 0) };
+        _chipServer = StatusChip();
+        _chipPhone = StatusChip();
+        chips.Controls.AddRange([_chipServer, _chipPhone]);
+        header.Controls.Add(chips, 2, 0);
         header.Controls.Add(new PictureBox
         {
             Dock = DockStyle.Fill, Image = _brandImage, SizeMode = PictureBoxSizeMode.Zoom,
@@ -137,18 +147,31 @@ public sealed class MainForm : Form
         header.Controls.Add(titles, 1, 0);
         root.Controls.Add(header, 0, 0);
 
-        var tabs = new TabControl
-        {
-            Dock = DockStyle.Fill, Padding = new Point(18, 8), DrawMode = TabDrawMode.OwnerDrawFixed,
-            SizeMode = TabSizeMode.Fixed, ItemSize = new Size(150, 38)
-        };
-        tabs.DrawItem += DrawTab;
+        var tabs = new DarkTabControl { Dock = DockStyle.Fill };
         tabs.TabPages.Add(BuildDashboardTab());
         tabs.TabPages.Add(BuildSensorsTab());
         tabs.TabPages.Add(BuildButtonsTab());
         tabs.TabPages.Add(BuildSettingsTab());
         root.Controls.Add(tabs, 0, 1);
         return root;
+    }
+
+    private static Label StatusChip()
+    {
+        var chip = new Label
+        {
+            AutoSize = true, Padding = new Padding(12, 6, 12, 6), Margin = new Padding(8, 0, 0, 0),
+            BackColor = Theme.Raised, ForeColor = Muted, Font = Theme.Section
+        };
+        return chip;
+    }
+
+    private static void SetChip(Label chip, string text, bool ok, Color? warn = null)
+    {
+        var color = ok ? Green : warn ?? Red;
+        chip.Text = "●  " + text;
+        chip.ForeColor = color;
+        chip.BackColor = Theme.Tint(color, 0.14f, Background);
     }
 
     private TabPage BuildDashboardTab()
@@ -241,47 +264,9 @@ public sealed class MainForm : Form
     private TabPage BuildButtonsTab()
     {
         var tab = NewTab(T("Botões", "Buttons"));
-        var root = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, Padding = new Padding(16), BackColor = Surface };
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 32));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 180));
-        root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-        root.RowStyles.Add(new RowStyle(SizeType.Absolute, 50));
-        root.Controls.Add(new Label { Text = T("Botões permitidos no celular", "Buttons available on the phone"), Dock = DockStyle.Fill, ForeColor = Foreground }, 0, 0);
-        _builtInButtons = new CheckedListBox { Dock = DockStyle.Fill, BackColor = Background, ForeColor = Foreground, CheckOnClick = true, BorderStyle = BorderStyle.FixedSingle, MultiColumn = true, ColumnWidth = 210 };
-        foreach (var button in _config.Current.Buttons.Where(x => x.BuiltIn))
-            _builtInButtons.Items.Add(new ButtonListItem(button.Id, AppLanguage.BuiltInButtonLabel(button.Id, button.Label)), button.Enabled);
-        root.Controls.Add(_builtInButtons, 0, 1);
-
-        _customButtons = new DataGridView
-        {
-            Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false,
-            RowHeadersVisible = false, AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill,
-            BackgroundColor = Background, ForeColor = Foreground, GridColor = Color.FromArgb(55, 60, 68),
-            EnableHeadersVisualStyles = false
-        };
-        _customButtons.ColumnHeadersDefaultCellStyle.BackColor = Color.FromArgb(42, 46, 52);
-        _customButtons.ColumnHeadersDefaultCellStyle.ForeColor = Foreground;
-        _customButtons.DefaultCellStyle.BackColor = Surface;
-        _customButtons.DefaultCellStyle.ForeColor = Foreground;
-        _customButtons.Columns.Add(new DataGridViewCheckBoxColumn { Name = "Enabled", HeaderText = T("Ativo", "Enabled"), FillWeight = 35 });
-        _customButtons.Columns.Add("Label", T("Nome", "Name"));
-        var iconColumn = new DataGridViewComboBoxColumn { Name = "Icon", HeaderText = T("Ícone", "Icon"), FillWeight = 45, FlatStyle = FlatStyle.Flat };
-        iconColumn.Items.AddRange(ButtonIcons.Keys.Cast<object>().ToArray());
-        _customButtons.Columns.Add(iconColumn);
-        _customButtons.Columns.Add(new DataGridViewComboBoxColumn { Name = "Action", HeaderText = T("Ação", "Action"), FillWeight = 55, FlatStyle = FlatStyle.Flat, DataSource = new[] { "none", "open_program", "open_url", "hotkey" } });
-        _customButtons.Columns.Add(new DataGridViewTextBoxColumn { Name = "Target", HeaderText = T("Programa, URL ou atalho (ex.: CTRL+ALT+F10)", "Program, URL, or shortcut (for example: CTRL+ALT+F10)"), FillWeight = 160 });
-        foreach (var button in _config.Current.Buttons.Where(x => !x.BuiltIn))
-        {
-            var icon = ButtonIcons.Keys.Contains(button.Icon) ? button.Icon : "star";
-            _customButtons.Rows.Add(button.Enabled, button.Label, icon, button.Action, button.Target ?? "");
-        }
-        root.Controls.Add(_customButtons, 0, 2);
-        var bottom = new FlowLayoutPanel { Dock = DockStyle.Fill };
-        bottom.Controls.Add(ActionButton(T("Salvar botões", "Save buttons"), SaveButtons));
-        bottom.Controls.Add(ActionButton(T("Escolher programa…", "Choose program…"), ChooseProgramForSelectedRow));
-        bottom.Controls.Add(new Label { Text = T("O celular envia somente o ID; os caminhos ficam no PC. A posição, a cor e o ícone na tela são ajustados no próprio celular (aba DECK › EDITAR).", "The phone sends only the ID; paths stay on the PC. Position, color and icon on screen are set on the phone (DECK tab › EDIT)."), AutoSize = true, MaximumSize = new Size(560, 0), ForeColor = Muted, Padding = new Padding(12, 4, 0, 0) });
-        root.Controls.Add(bottom, 0, 3);
-        tab.Controls.Add(root);
+        tab.Padding = new Padding(0);
+        _buttonsEditor = new ButtonsEditor(_config, _commands);
+        tab.Controls.Add(_buttonsEditor);
         return tab;
     }
 
@@ -302,11 +287,13 @@ public sealed class MainForm : Form
         root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         var row = 0;
         _port = NewNumeric(1024, 65535, _config.Current.Port);
+        AddSection(root, ref row, T("Conexão", "Connection"));
         AddSetting(root, ref row, T("Porta local", "Local port"), _port);
         _interval = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 160 };
         _interval.Items.AddRange(["500 ms", "1000 ms", "2000 ms"]);
         _interval.SelectedItem = _config.Current.UpdateIntervalMs + " ms";
         AddSetting(root, ref row, T("Intervalo de atualização", "Update interval"), _interval);
+        AddSection(root, ref row, T("Aplicativo", "App"));
         _language = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
         _language.Items.AddRange([T("Automático (Windows)", "Automatic (Windows)"), "Português", "English"]);
         _language.SelectedIndex = _config.Current.Language switch { "pt" => 1, "en" => 2, _ => 0 };
@@ -315,10 +302,12 @@ public sealed class MainForm : Form
         AddSetting(root, ref row, T("Inicialização", "Startup"), _startWindows);
         _startMinimized = NewCheck(T("Iniciar já na bandeja", "Start in the notification area"), _config.Current.StartMinimized);
         AddSetting(root, ref row, T("Janela", "Window"), _startMinimized);
+        AddSection(root, ref row, T("Celular", "Phone"));
         _autoInstallApk = NewCheck(T("Instalar/atualizar o APK automaticamente ao conectar", "Install/update the APK automatically when connected"), _config.Current.AutoInstallApk);
         AddSetting(root, ref row, "Android USB", _autoInstallApk);
         _enableWakeOnLan = NewCheck(T("Mostrar 'Ligar computador' no celular quando desconectado", "Show 'Turn computer on' on the phone while disconnected"), _config.Current.EnableWakeOnLan);
         AddSetting(root, ref row, "Wake-on-LAN", _enableWakeOnLan);
+        AddSection(root, ref row, T("O que aparece no painel", "What the panel shows"));
         AddVisibilitySetting(root, ref row, "CPU", "cpu", _config.Current.ShowCpu);
         AddVisibilitySetting(root, ref row, "GPU", "gpu", _config.Current.ShowGpu);
         AddVisibilitySetting(root, ref row, "RAM", "ram", _config.Current.ShowRam);
@@ -330,6 +319,7 @@ public sealed class MainForm : Form
         _cpuCritical = NewNumeric(31, 120, (decimal)_config.Current.CpuCriticalTemperature);
         _gpuElevated = NewNumeric(30, 110, (decimal)_config.Current.GpuElevatedTemperature);
         _gpuCritical = NewNumeric(31, 120, (decimal)_config.Current.GpuCriticalTemperature);
+        AddSection(root, ref row, T("Alertas de temperatura", "Temperature alerts"));
         AddSetting(root, ref row, T("CPU elevada (°C)", "CPU elevated (°C)"), _cpuElevated);
         AddSetting(root, ref row, T("CPU crítica (°C)", "CPU critical (°C)"), _cpuCritical);
         AddSetting(root, ref row, T("GPU elevada (°C)", "GPU elevated (°C)"), _gpuElevated);
@@ -342,7 +332,7 @@ public sealed class MainForm : Form
             Dock = DockStyle.Fill, FlowDirection = FlowDirection.RightToLeft, WrapContents = false,
             Padding = new Padding(18, 10, 18, 8), BackColor = Color.FromArgb(24, 27, 31)
         };
-        var saveButton = ActionButton(T("Salvar configurações", "Save settings"), SaveSettings);
+        var saveButton = Theme.Button(T("Salvar configurações", "Save settings"), SaveSettings, primary: true);
         saveButton.AutoSize = false;
         saveButton.Size = new Size(190, 38);
         footer.Controls.Add(saveButton);
@@ -366,6 +356,9 @@ public sealed class MainForm : Form
         var status = _adb.Status;
         SetStatusLabel(_deviceStatus, status.State == AdbConnectionState.Connected ? T("● CONECTADO", "● CONNECTED") : T("● DESCONECTADO", "● DISCONNECTED"), status.State == AdbConnectionState.Connected ? Green : status.State == AdbConnectionState.Unauthorized ? Orange : Red);
         _detailStatus.Text = status.Message;
+        SetChip(_chipServer, T("SERVIDOR", "SERVER"), _server.IsRunning);
+        SetChip(_chipPhone, status.State == AdbConnectionState.Connected ? T("CELULAR CONECTADO", "PHONE CONNECTED") : T("CELULAR DESCONECTADO", "PHONE DISCONNECTED"),
+            status.State == AdbConnectionState.Connected, status.State == AdbConnectionState.Unauthorized ? Orange : Muted);
         var snapshot = _hardware.Current;
         var cpuAvailable = snapshot.Cpu.Usage.HasValue || snapshot.Cpu.Temperature.HasValue || snapshot.Cpu.Clock.HasValue;
         var gpuDetected = snapshot.Gpu.Name != "N/A" && !snapshot.Gpu.Name.Contains("não identificada", StringComparison.OrdinalIgnoreCase);
@@ -540,53 +533,6 @@ public sealed class MainForm : Form
             builder.AppendLine($"{sensor.Hardware}\t{sensor.HardwareType}\t{sensor.HardwareIdentifier}\t{sensor.Sensor}\t{sensor.SensorType}\t{sensor.Value?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "--"}\t{sensor.Identifier}");
         File.WriteAllText(path, builder.ToString(), new UTF8Encoding(true));
         MessageBox.Show(T("Sensores exportados para:\n", "Sensors exported to:\n") + path, "PC Monitor USB", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    private void SaveButtons(object? sender, EventArgs e)
-    {
-        var config = _config.Current;
-        foreach (var item in _builtInButtons.Items.Cast<ButtonListItem>())
-            config.Buttons.First(x => x.Id == item.Id).Enabled = _builtInButtons.CheckedItems.Contains(item);
-        var customs = config.Buttons.Where(x => !x.BuiltIn).ToArray();
-        for (var i = 0; i < customs.Length && i < _customButtons.Rows.Count; i++)
-        {
-            var row = _customButtons.Rows[i];
-            customs[i].Enabled = Convert.ToBoolean(row.Cells["Enabled"].Value ?? false);
-            customs[i].Label = Convert.ToString(row.Cells["Label"].Value)?.Trim() ?? T($"PERSONALIZADO {i + 1}", $"CUSTOM {i + 1}");
-            var icon = Convert.ToString(row.Cells["Icon"].Value)?.Trim() ?? "";
-            customs[i].Icon = ButtonIcons.Keys.Contains(icon) ? icon : "star";
-            customs[i].Action = Convert.ToString(row.Cells["Action"].Value) ?? "none";
-            customs[i].Target = Convert.ToString(row.Cells["Target"].Value)?.Trim();
-        }
-        _config.Save(config);
-        MessageBox.Show(T("Botões salvos. O painel atualizará a lista automaticamente.", "Buttons saved. The panel will refresh the list automatically."), "PC Monitor USB", MessageBoxButtons.OK, MessageBoxIcon.Information);
-    }
-
-    private void ChooseProgramForSelectedRow(object? sender, EventArgs e)
-    {
-        var row = _customButtons.CurrentRow;
-        if (row is null)
-        {
-            MessageBox.Show(T("Selecione primeiro a linha do botão personalizado.", "Select the custom button row first."), "PC Monitor USB", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            return;
-        }
-        using var dialog = new OpenFileDialog
-        {
-            Title = T("Escolha o programa ou atalho", "Choose the program or shortcut"),
-            Filter = T("Programas e atalhos (*.exe;*.lnk)|*.exe;*.lnk", "Programs and shortcuts (*.exe;*.lnk)|*.exe;*.lnk"),
-            InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.CommonStartMenu)
-        };
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
-        row.Cells["Action"].Value = "open_program";
-        row.Cells["Target"].Value = dialog.FileName;
-        row.Cells["Enabled"].Value = true;
-        var label = Convert.ToString(row.Cells["Label"].Value) ?? "";
-        if (label.Length == 0 || label.StartsWith("PERSONALIZADO", StringComparison.OrdinalIgnoreCase) || label.StartsWith("CUSTOM", StringComparison.OrdinalIgnoreCase))
-        {
-            var name = Path.GetFileNameWithoutExtension(dialog.FileName).ToUpperInvariant();
-            row.Cells["Label"].Value = name.Length > 16 ? name[..16] : name;
-        }
-        if (Convert.ToString(row.Cells["Icon"].Value) is null or "star") row.Cells["Icon"].Value = "apps";
     }
 
     private void SaveSettings(object? sender, EventArgs e)
@@ -810,12 +756,20 @@ public sealed class MainForm : Form
     private static void ShowError(string text) => MessageBox.Show(text, "PC Monitor USB", MessageBoxButtons.OK, MessageBoxIcon.Error);
     private static TabPage NewTab(string title) => new(title) { BackColor = Surface, ForeColor = Foreground, Padding = new Padding(8) };
 
-    private static Button ActionButton(string text, EventHandler handler)
+    private static Button ActionButton(string text, EventHandler handler) => Theme.Button(text, handler);
+
+    private static void AddSection(TableLayoutPanel panel, ref int row, string title)
     {
-        var button = new Button { Text = text, AutoSize = true, Height = 36, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(46, 51, 58), ForeColor = Foreground, Margin = new Padding(4) };
-        button.FlatAppearance.BorderColor = Color.FromArgb(75, 81, 91);
-        button.Click += handler;
-        return button;
+        panel.RowCount = row + 1;
+        panel.RowStyles.Add(new RowStyle(SizeType.Absolute, row == 0 ? 30 : 48));
+        var label = new Label
+        {
+            Text = title.ToUpperInvariant(), Dock = DockStyle.Fill, ForeColor = Cyan, Font = Theme.Section,
+            TextAlign = ContentAlignment.BottomLeft, Padding = new Padding(0, 0, 0, 4)
+        };
+        panel.Controls.Add(label, 0, row);
+        panel.SetColumnSpan(label, 2);
+        row++;
     }
 
     private void ShowCpuDiagnostic(object? sender, EventArgs e)
@@ -853,23 +807,6 @@ public sealed class MainForm : Form
         catch { return null; }
     }
 
-    private static void DrawTab(object? sender, DrawItemEventArgs e)
-    {
-        if (sender is not TabControl tabs) return;
-        var selected = e.Index == tabs.SelectedIndex;
-        using var background = new SolidBrush(selected ? Color.FromArgb(38, 45, 51) : Color.FromArgb(23, 26, 30));
-        using var foreground = new SolidBrush(selected ? Cyan : Muted);
-        e.Graphics.FillRectangle(background, e.Bounds);
-        if (selected)
-            using (var accent = new SolidBrush(Cyan))
-                e.Graphics.FillRectangle(accent, e.Bounds.Left + 8, e.Bounds.Bottom - 3, e.Bounds.Width - 16, 3);
-        var text = tabs.TabPages[e.Index].Text;
-        var size = e.Graphics.MeasureString(text, tabs.Font);
-        e.Graphics.DrawString(text, tabs.Font, foreground,
-            e.Bounds.Left + (e.Bounds.Width - size.Width) / 2,
-            e.Bounds.Top + (e.Bounds.Height - size.Height) / 2);
-    }
-
     private static void AddStatusRow(TableLayoutPanel panel, int row, string title, out Label value)
     {
         panel.Controls.Add(new Label { Text = title, Dock = DockStyle.Fill, ForeColor = Muted, TextAlign = ContentAlignment.MiddleLeft }, 0, row);
@@ -892,5 +829,4 @@ public sealed class MainForm : Form
         row++;
     }
 
-    private sealed record ButtonListItem(string Id, string Label) { public override string ToString() => Label; }
 }
