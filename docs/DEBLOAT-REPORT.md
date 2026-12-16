@@ -30,11 +30,15 @@ Mantidos desativados: `com.android.stk`, `com.android.stk2` (SIM toolkit, aparel
 `com.sec.imsservice` entrou em loop de crash (NullPointerException em `EucModule`, 13 crashes em
 ~20 s). Reativada, o loop parou (0 crashes após novo boot). A lista da etapa 2 foi corrigida.
 
-## Etapa 3 — pendente / pending
+## Etapa 3 — aplicada / applied (2)
 
-`com.google.android.gms` + `com.google.android.gsf` (~115–150 MB residentes: `gms` 86–89 MB +
-`gms.ui`/`gms.unstable` 28–64 MB). Bloqueada até o dono remover a conta Google em
-Configurações > Contas. O script recusa a etapa enquanto existir conta `com.google`.
+`com.google.android.gms` + `com.google.android.gsf`, depois que o dono removeu a conta Google em
+Configurações > Contas (`dumpsys account`: `Accounts: 0`). O script recusa a etapa enquanto existir
+uma conta `com.google` real (a lista de autenticadores não conta).
+
+Resultado: reinício sem crashes (buffer de crash vazio após 2 min, nenhum `am_crash`), painel em 32 s,
+dados em 35 s. Os pacotes Google de sistema restantes (`ext.services`, `ext.shared`, `webview`,
+`packageinstaller`, `setupwizard`) ficaram ativos: são do sistema e não dependem do GMS.
 
 ## Preservados / Kept
 
@@ -44,4 +48,4 @@ modo de emergência, launcher Samsung (recuperação), setup wizards, managed pr
 
 ## Depois / After
 
-89 pacotes ativos, 72 desativados (26 desta sessão + 46 anteriores).
+87 pacotes ativos, 74 desativados (28 desta sessão + 46 anteriores).

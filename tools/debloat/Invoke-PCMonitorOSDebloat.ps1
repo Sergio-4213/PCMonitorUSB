@@ -35,7 +35,8 @@ if ($Stage -eq 2) {
 }
 if ($Stage -eq 3) {
     $accounts = Get-PcmShell -Serial $device.Serial -Command 'dumpsys account'
-    if ($accounts -match 'type=com\.google') {
+    # Only real accounts ("Account {name=..., type=com.google}"), not the authenticator registry.
+    if ($accounts -match 'Account \{name=[^}]*type=com\.google') {
         throw 'Ainda existe uma conta Google no aparelho. Remova-a em Configurações > Contas antes da etapa 3. Nada foi alterado.'
     }
 }

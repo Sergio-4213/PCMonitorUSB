@@ -17,7 +17,7 @@ Dados lidos por ADB em 2026-12-15 / Read over ADB on 2026-12-15.
 | Fastboot | Não: Samsung usa modo Download (Odin/Heimdall) |
 | Bateria / Battery | 100 %, 35–36 °C, saúde "good", carregando por USB |
 | SIM | Ausente / absent |
-| Conta / Account | 1 conta `com.google` (precisa ser removida pelo dono para a etapa 3) |
+| Conta / Account | Nenhuma (conta Google removida pelo dono em 2026-12-15) |
 | Tela de bloqueio / Keyguard | Desativada, sem senha |
 
 ## Limite de carga / Charge limit

@@ -13,9 +13,13 @@ estão dentro desse ruído e **não** devem ser lidas como ganho comprovado.
 | Após etapa 1 | 600 950 K | 278 541 K | 383 |
 | Após etapa 2 (com loop de crash IMS) | — | — | 388 |
 | Após etapa 2 corrigida (IMS reativado) | 587 077 K / 563 814 K | 286 483 K / 285 018 K | — |
+| Conta removida, antes da etapa 3 | 578 275 K | 259 863 K | — |
+| **Após etapa 3 (GMS + GSF desativados)** | **507 598 K** | **336 807 K** | 388 |
 
-Maior consumidor restante: Google Play Services (`gms` 86–89 MB + `gms.ui`/`gms.unstable`
-28–64 MB). A redução significativa depende da etapa 3 (remoção da conta Google pelo dono).
+Antes da etapa 3, o Google Play Services ocupava `gms` 85 MB + `gms.unstable` 20 MB (medido no mesmo
+momento). Depois dela nenhum processo GMS roda; o único processo Google é `ext.services` (3 MB).
+Ganho medido entre as duas leituras: **~71 MB de RAM usada a menos, ~77 MB a mais livres**.
+Comparado ao estado inicial do aparelho (662 627 K usados): ~155 MB a menos.
 
 ## Painel (app)
 
@@ -34,6 +38,7 @@ Maior consumidor restante: Google Play Services (`gms` 86–89 MB + `gms.ui`/`gm
 | Reinício após etapa 1 | 33 s | 38 s |
 | Reinício após etapa 2 (IMS em loop) | 38 s | 43 s |
 | Reinício após etapa 2 corrigida | 32 s | 37 s |
+| Reinício após etapa 3 (sem GMS) | 32 s | 35 s |
 | Perda do canal `adb reverse` (removido à força) | — | canal recriado em 10 s, dados em 15 s |
 
 Os tempos "dados ao vivo" acima foram medidos com o **servidor 2.3.3** em execução; o 2.4.0 não
