@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.4.2
+
+- **Corrigido:** no modo dedicado, cada `am start` do servidor criava uma segunda instância do painel
+  (pilha de apps, além da HOME), com polling duplicado, e tirava o usuário das Configurações a cada ~10 s.
+  Agora o token é entregue em memória à instância HOME viva (`PanelSession`); só se ela não existir a
+  tela inicial é aberta. Atualização por cima, sem desinstalar (mesma chave de assinatura).
+
 ## 2.4.0 — PCMonitorOS (branch `feature/pcmonitoros`)
 
 ### Corrigido / Fixed
