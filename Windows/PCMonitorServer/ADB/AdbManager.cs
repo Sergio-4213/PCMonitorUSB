@@ -22,7 +22,7 @@ public enum AdbConnectionState
 
 public sealed record AdbStatus(AdbConnectionState State, string Message, string? Serial = null, string? Model = null)
 {
-    public static AdbStatus Initial { get; } = new(AdbConnectionState.AdbMissing, "ADB ainda não verificado.");
+    public static AdbStatus Initial { get; } = new(AdbConnectionState.AdbMissing, "ADB ainda nÃ£o verificado.");
 }
 
 public sealed record AdbDevice(
@@ -46,6 +46,38 @@ public sealed class AdbManager : IAsyncDisposable
     private AdbStatus _status = AdbStatus.Initial;
     private string? _preparedSerial;
     private DateTimeOffset _nextRepair;
+    private int _unansweredLaunches;
+    private string? _versionCheckedSerial;
+    private string? _installedApkVersion;
+
+    /// <summary>Server version without build metadata, e.g. "2.4.0".</summary>
+    public static string ServerVersion { get; } = (typeof(AdbManager).Assembly.GetName().Version is { } v)
+        ? $"{v.Major}.{v.Minor}.{Math.Max(0, v.Build)}"
+        : "0.0.0";
+
+    /// <summary>Version name of the panel APK installed on the selected device, when known.</summary>
+    public string? InstalledApkVersion => _installedApkVersion;
+
+    /// <summary>
+    /// Panel and server speak the same protocol when major.minor match. A mismatch (for example an
+    /// unpublished preview APK) authenticates differently and leaves the panel disconnected forever.
+    /// </summary>
+    public static bool IsApkCompatible(string? apkVersion, string serverVersion)
+    {
+        if (string.IsNullOrWhiteSpace(apkVersion)) return true;
+        static string MajorMinor(string value)
+        {
+            var core = value.Split('-', '+', ' ')[0];
+            var parts = core.Split('.');
+            return parts.Length >= 2 ? parts[0] + "." + parts[1] : core;
+        }
+        return string.Equals(MajorMinor(apkVersion.Trim()), MajorMinor(serverVersion), StringComparison.Ordinal)
+               && !apkVersion.Contains("preview", StringComparison.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Delay before relaunching a panel that did not answer: 5, 10, 20, 40, 60 sâ€¦</summary>
+    public static TimeSpan RelaunchBackoff(int unansweredLaunches) =>
+        TimeSpan.FromSeconds(Math.Min(60, 5 * (1 << Math.Clamp(unansweredLaunches - 1, 0, 4))));
 
     public AdbManager(ConfigStore config, LocalServer server, string adbPath)
     {
@@ -90,14 +122,14 @@ public sealed class AdbManager : IAsyncDisposable
         if (!File.Exists(_adbPath))
         {
             _preparedSerial = null;
-            SetStatus(new AdbStatus(AdbConnectionState.AdbMissing, T("Os componentes ADB ainda não foram baixados.", "ADB components have not been downloaded yet.")));
+            SetStatus(new AdbStatus(AdbConnectionState.AdbMissing, T("Os componentes ADB ainda nÃ£o foram baixados.", "ADB components have not been downloaded yet.")));
             return;
         }
 
         var result = await RunAdbAsync(["devices", "-l"], cancellationToken).ConfigureAwait(false);
         if (!result.Success)
         {
-            SetStatus(new AdbStatus(AdbConnectionState.Error, T("O ADB não respondeu corretamente.", "ADB did not respond correctly.")));
+            SetStatus(new AdbStatus(AdbConnectionState.Error, T("O ADB nÃ£o respondeu corretamente.", "ADB did not respond correctly.")));
             return;
         }
 
@@ -105,6 +137,7 @@ public sealed class AdbManager : IAsyncDisposable
         if (devices.Count == 0)
         {
             _preparedSerial = null;
+            _versionCheckedSerial = null;
             SetStatus(new AdbStatus(AdbConnectionState.NoDevice, T("Nenhum dispositivo Android encontrado.", "No Android device was found.")));
             return;
         }
@@ -117,7 +150,7 @@ public sealed class AdbManager : IAsyncDisposable
             if (unauthorized is not null)
             {
                 SetStatus(new AdbStatus(AdbConnectionState.Unauthorized,
-                    T("Desbloqueie o Android e aceite a autorização de depuração USB.", "Unlock the Android device and accept USB debugging authorization."), unauthorized.Serial, unauthorized.Model));
+                    T("Desbloqueie o Android e aceite a autorizaÃ§Ã£o de depuraÃ§Ã£o USB.", "Unlock the Android device and accept USB debugging authorization."), unauthorized.Serial, unauthorized.Model));
                 return;
             }
             SetStatus(new AdbStatus(AdbConnectionState.Offline, T("Dispositivo ADB offline. Reconecte o cabo USB.", "ADB device is offline. Reconnect the USB cable.")));
@@ -168,26 +201,70 @@ public sealed class AdbManager : IAsyncDisposable
             if (unauthorizedUsb is not null)
             {
                 SetStatus(new AdbStatus(AdbConnectionState.Unauthorized,
-                    T("Desbloqueie o Android e aceite a autorização de depuração USB.", "Unlock the Android device and accept USB debugging authorization."), unauthorizedUsb.Serial, unauthorizedUsb.Model));
+                    T("Desbloqueie o Android e aceite a autorizaÃ§Ã£o de depuraÃ§Ã£o USB.", "Unlock the Android device and accept USB debugging authorization."), unauthorizedUsb.Serial, unauthorizedUsb.Model));
                 return;
             }
             var first = online[0];
             var reason = foundNetworkDevice && !foundUnsupportedAndroid
-                ? T("Somente dispositivos Android conectados por USB são aceitos; o ADB por rede foi ignorado.", "Only Android devices connected by USB are accepted; network ADB was ignored.")
+                ? T("Somente dispositivos Android conectados por USB sÃ£o aceitos; o ADB por rede foi ignorado.", "Only Android devices connected by USB are accepted; network ADB was ignored.")
                 : foundUnsupportedAndroid
-                    ? T($"O Android conectado é antigo demais. É necessário Android 5.0 / API {MinimumAndroidApi} ou superior.", $"The connected Android version is too old. Android 5.0 / API {MinimumAndroidApi} or later is required.")
-                    : T("Android conectado, mas bloqueado pela restrição opcional de modelos.", "Android connected, but blocked by the optional model restriction.");
+                    ? T($"O Android conectado Ã© antigo demais. Ã‰ necessÃ¡rio Android 5.0 / API {MinimumAndroidApi} ou superior.", $"The connected Android version is too old. Android 5.0 / API {MinimumAndroidApi} or later is required.")
+                    : T("Android conectado, mas bloqueado pela restriÃ§Ã£o opcional de modelos.", "Android connected, but blocked by the optional model restriction.");
             SetStatus(new AdbStatus(AdbConnectionState.Incompatible,
                 reason, first.Serial, NormalizeModel(first.Model)));
             return;
         }
 
-        var mustPrepare = !string.Equals(_preparedSerial, selected.Serial, StringComparison.Ordinal) ||
-                          DateTimeOffset.UtcNow >= _nextRepair || !_server.Connection.IsPanelConnected;
-        if (mustPrepare)
+        var newDevice = !string.Equals(_preparedSerial, selected.Serial, StringComparison.Ordinal);
+        if (newDevice) _unansweredLaunches = 0;
+        var panelConnected = _server.Connection.IsPanelConnected;
+        if (panelConnected) _unansweredLaunches = 0;
+
+        if (newDevice || (!panelConnected && DateTimeOffset.UtcNow >= _nextRepair))
+        {
+            // Full preparation: USB channel + (re)launch the panel with the current token.
             await PrepareDeviceAsync(selected, cancellationToken).ConfigureAwait(false);
+        }
+        else if (panelConnected && DateTimeOffset.UtcNow >= _nextRepair)
+        {
+            // Panel is answering: only keep the reverse channel fresh. Never relaunch the activity here,
+            // so a phone in conventional mode is not pulled back to the panel every few seconds.
+            await RefreshReverseAsync(selected, cancellationToken).ConfigureAwait(false);
+            _nextRepair = DateTimeOffset.UtcNow.AddSeconds(30);
+            SetConnectedStatus(selected);
+        }
         else
             SetConnectedStatus(selected);
+    }
+
+    private async Task RefreshReverseAsync(AdbDevice device, CancellationToken cancellationToken)
+    {
+        var port = _config.Current.Port.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var reverse = await RunAdbAsync(["-s", device.Serial, "reverse", $"tcp:{port}", $"tcp:{port}"], cancellationToken).ConfigureAwait(false);
+        if (!reverse.Success) SimpleLog.Warn($"adb reverse (manutenÃ§Ã£o) falhou: {TrimForLog(reverse.Output)}");
+    }
+
+    private async Task CheckInstalledVersionAsync(AdbDevice device, CancellationToken cancellationToken)
+    {
+        if (string.Equals(_versionCheckedSerial, device.Serial, StringComparison.Ordinal)) return;
+        var dump = await RunAdbAsync(["-s", device.Serial, "shell", "dumpsys", "package", AndroidPackage], cancellationToken).ConfigureAwait(false);
+        _installedApkVersion = dump.Success ? ParseVersionName(dump.Output) : null;
+        _versionCheckedSerial = device.Serial;
+        if (_installedApkVersion is not null && !IsApkCompatible(_installedApkVersion, ServerVersion))
+            SimpleLog.Warn($"APK {_installedApkVersion} no Android nÃ£o corresponde ao servidor {ServerVersion}. Instale o APK da mesma versÃ£o.");
+        else if (_installedApkVersion is not null)
+            SimpleLog.Info($"APK do painel: {_installedApkVersion} (servidor {ServerVersion}).");
+    }
+
+    public static string? ParseVersionName(string dumpsysOutput)
+    {
+        foreach (var raw in dumpsysOutput.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (!raw.StartsWith("versionName=", StringComparison.Ordinal)) continue;
+            var value = raw["versionName=".Length..].Trim();
+            return value.Length == 0 ? null : value;
+        }
+        return null;
     }
 
     private async Task PrepareDeviceAsync(AdbDevice device, CancellationToken cancellationToken)
@@ -197,7 +274,7 @@ public sealed class AdbManager : IAsyncDisposable
         if (!reverse.Success)
         {
             _preparedSerial = null;
-            SetStatus(new AdbStatus(AdbConnectionState.ReverseFailed, T("Não foi possível configurar o canal USB.", "Could not configure the USB channel."), device.Serial, device.Model));
+            SetStatus(new AdbStatus(AdbConnectionState.ReverseFailed, T("NÃ£o foi possÃ­vel configurar o canal USB.", "Could not configure the USB channel."), device.Serial, device.Model));
             SimpleLog.Warn($"adb reverse falhou: {TrimForLog(reverse.Output)}");
             return;
         }
@@ -213,8 +290,8 @@ public sealed class AdbManager : IAsyncDisposable
                     _preparedSerial = device.Serial;
                     _nextRepair = DateTimeOffset.UtcNow.AddSeconds(10);
                     SetStatus(new AdbStatus(AdbConnectionState.AppMissing,
-                        T("Android conectado, mas a instalação automática do APK falhou. Use 'Instalar/atualizar APK'.", "Android connected, but automatic APK installation failed. Use 'Install/update APK'."), device.Serial, device.Model));
-                    SimpleLog.Warn($"Instalação automática do APK falhou: {TrimForLog(install.Output)}");
+                        T("Android conectado, mas a instalaÃ§Ã£o automÃ¡tica do APK falhou. Use 'Instalar/atualizar APK'.", "Android connected, but automatic APK installation failed. Use 'Install/update APK'."), device.Serial, device.Model));
+                    SimpleLog.Warn($"InstalaÃ§Ã£o automÃ¡tica do APK falhou: {TrimForLog(install.Output)}");
                     return;
                 }
                 SimpleLog.Info($"APK instalado automaticamente em {device.Model ?? device.Serial}.");
@@ -237,6 +314,8 @@ public sealed class AdbManager : IAsyncDisposable
             return;
         }
 
+        await CheckInstalledVersionAsync(device, cancellationToken).ConfigureAwait(false);
+
         var start = await RunAdbAsync([
             "-s", device.Serial, "shell", "am", "start", "-n", AndroidActivity,
             "--es", "api_token", _server.ApiToken, "--ei", "api_port", port
@@ -244,7 +323,10 @@ public sealed class AdbManager : IAsyncDisposable
 
         if (!start.Success)
         {
-            SetStatus(new AdbStatus(AdbConnectionState.Error, T("Canal USB criado, mas o APK não pôde ser iniciado.", "USB channel created, but the APK could not be started."), device.Serial, device.Model));
+            _preparedSerial = device.Serial;
+            _unansweredLaunches++;
+            _nextRepair = DateTimeOffset.UtcNow + RelaunchBackoff(_unansweredLaunches);
+            SetStatus(new AdbStatus(AdbConnectionState.Error, T("Canal USB criado, mas o APK nÃ£o pÃ´de ser iniciado.", "USB channel created, but the APK could not be started."), device.Serial, device.Model));
             SimpleLog.Warn($"Falha ao iniciar APK: {TrimForLog(start.Output)}");
             return;
         }
@@ -254,27 +336,42 @@ public sealed class AdbManager : IAsyncDisposable
         if (!string.Equals(_preparedSerial, device.Serial, StringComparison.Ordinal))
             SimpleLog.Info($"Dispositivo conectado e autorizado: {device.Model}.");
         _preparedSerial = device.Serial;
-        _nextRepair = DateTimeOffset.UtcNow.AddSeconds(10);
+        // Give the panel time to answer; if it keeps silent, relaunch with exponential backoff
+        // (5 s â†’ 60 s) instead of every few seconds forever.
+        _unansweredLaunches++;
+        _nextRepair = DateTimeOffset.UtcNow + RelaunchBackoff(_unansweredLaunches);
+        if (_unansweredLaunches == 4)
+            SimpleLog.Warn($"O painel Android nÃ£o respondeu apÃ³s {_unansweredLaunches} inicializaÃ§Ãµes (APK {_installedApkVersion ?? "?"}, servidor {ServerVersion}).");
         SetConnectedStatus(device);
     }
 
     private void SetConnectedStatus(AdbDevice device)
     {
-        var message = _server.Connection.IsPanelConnected
-            ? T("Android conectado; painel comunicando por USB.", "Android connected; panel communicating over USB.")
-            : T("Canal USB pronto; aguardando resposta do painel.", "USB channel ready; waiting for the panel to respond.");
+        string message;
+        if (_server.Connection.IsPanelConnected)
+            message = T("Android conectado; painel comunicando por USB.", "Android connected; panel communicating over USB.");
+        else if (!IsApkCompatible(_installedApkVersion, ServerVersion))
+            message = T($"APK {_installedApkVersion} incompatÃ­vel com o servidor {ServerVersion}. Use 'Instalar/atualizar APK'.",
+                        $"APK {_installedApkVersion} is incompatible with server {ServerVersion}. Use 'Install/update APK'.");
+        else if (_unansweredLaunches >= 4)
+            message = T("Canal USB pronto, mas o painel nÃ£o responde. Verifique se o app estÃ¡ aberto e atualizado.",
+                        "USB channel ready, but the panel does not respond. Check that the app is open and up to date.");
+        else
+            message = T("Canal USB pronto; aguardando resposta do painel.", "USB channel ready; waiting for the panel to respond.");
         SetStatus(new AdbStatus(AdbConnectionState.Connected, message, device.Serial, device.Model));
     }
 
     public async Task<CommandResult> InstallApkAsync(string apkPath, CancellationToken cancellationToken = default)
     {
-        if (!File.Exists(apkPath)) return new CommandResult(false, T("O arquivo APK não foi encontrado ao lado do servidor.", "The APK file was not found next to the server."));
+        if (!File.Exists(apkPath)) return new CommandResult(false, T("O arquivo APK nÃ£o foi encontrado ao lado do servidor.", "The APK file was not found next to the server."));
         var serial = _status.Serial;
         if (string.IsNullOrWhiteSpace(serial)) return new CommandResult(false, T("Conecte e autorize o dispositivo Android primeiro.", "Connect and authorize the Android device first."));
         var result = await RunAdbAsync(["-s", serial, "install", "-r", apkPath], cancellationToken).ConfigureAwait(false);
         if (!result.Success || !result.Output.Contains("Success", StringComparison.OrdinalIgnoreCase))
             return new CommandResult(false, T("Falha ao instalar o APK: ", "Failed to install the APK: ") + TrimForLog(result.Output));
         _preparedSerial = null;
+        _versionCheckedSerial = null;
+        _unansweredLaunches = 0;
         await RemoveLegacyAndroidAppAsync(serial, cancellationToken).ConfigureAwait(false);
         SimpleLog.Info("APK instalado/atualizado pelo ADB.");
         return new CommandResult(true);
@@ -287,9 +384,9 @@ public sealed class AdbManager : IAsyncDisposable
 
         var uninstall = await RunAdbAsync(["-s", serial, "uninstall", LegacyAndroidPackage], cancellationToken).ConfigureAwait(false);
         if (uninstall.Success && uninstall.Output.Contains("Success", StringComparison.OrdinalIgnoreCase))
-            SimpleLog.Info("Aplicativo Android antigo removido após validar a nova instalação.");
+            SimpleLog.Info("Aplicativo Android antigo removido apÃ³s validar a nova instalaÃ§Ã£o.");
         else
-            SimpleLog.Warn("Não foi possível remover automaticamente o aplicativo Android antigo.");
+            SimpleLog.Warn("NÃ£o foi possÃ­vel remover automaticamente o aplicativo Android antigo.");
     }
 
     public static IReadOnlyList<AdbDevice> ParseDevices(string output)
@@ -452,7 +549,7 @@ public static class AdbProvisioner
             }
 
             if (!File.Exists(Path.Combine(staging, "adb.exe")))
-                throw new InvalidDataException("O pacote oficial não contém adb.exe.");
+                throw new InvalidDataException("O pacote oficial nÃ£o contÃ©m adb.exe.");
             if (Directory.Exists(installRoot)) Directory.Move(installRoot, installRoot + ".old-" + Guid.NewGuid().ToString("N"));
             Directory.Move(staging, installRoot);
             progress?.Report(100);

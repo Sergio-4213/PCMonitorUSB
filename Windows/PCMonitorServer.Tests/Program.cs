@@ -17,6 +17,7 @@ AppLanguage.Configure("pt");
 var tests = new List<(string Name, Func<Task> Run)>
 {
     ("Parser ADB distingue autorizado e unauthorized", TestAdbParser),
+    ("Versão do APK é validada contra o servidor e relançamento usa backoff", TestApkVersionAndBackoff),
     ("Seleção de sensores usa tipo, nome e prioridade", TestSensorSelection),
     ("GPU principal é escolhida sem misturar vídeo integrado e dedicado", TestPrimaryGpuSelection),
     ("Configuração normaliza porta e intervalo", TestConfigNormalization),
@@ -73,6 +74,22 @@ static Task TestAdbParser()
     Require(devices[1].Model == "SM-J410F", "Modelo não normalizado.");
     Require(AdbManager.IsPhysicalUsbSerial("R58M123"), "Dispositivo USB físico foi rejeitado.");
     Require(!AdbManager.IsPhysicalUsbSerial("192.0.2.1:5555"), "ADB por rede não pode ser tratado como USB.");
+    return Task.CompletedTask;
+}
+
+static Task TestApkVersionAndBackoff()
+{
+    Require(AdbManager.ParseVersionName("Packages:\n  Package [com.pcmonitorusb]\n    versionCode=15 minSdk=21\n    versionName=2.4.0\n") == "2.4.0", "versionName não extraído.");
+    Require(AdbManager.ParseVersionName("Unable to find package") is null, "Pacote ausente deveria resultar em null.");
+    Require(AdbManager.IsApkCompatible("2.4.0", "2.4.0"), "Mesma versão rejeitada.");
+    Require(AdbManager.IsApkCompatible("2.4.3", "2.4.0"), "Patch diferente deveria ser compatível.");
+    Require(!AdbManager.IsApkCompatible("2.3.3", "2.4.0"), "Minor diferente deveria ser incompatível.");
+    Require(!AdbManager.IsApkCompatible("2.4.0-preview", "2.4.0"), "Build preview não publicado deveria ser sinalizado.");
+    Require(AdbManager.IsApkCompatible(null, "2.4.0"), "Versão desconhecida não deve bloquear.");
+    Require(AdbManager.RelaunchBackoff(1) == TimeSpan.FromSeconds(5), "Backoff inicial incorreto.");
+    Require(AdbManager.RelaunchBackoff(3) == TimeSpan.FromSeconds(20), "Backoff intermediário incorreto.");
+    Require(AdbManager.RelaunchBackoff(50) == TimeSpan.FromSeconds(60), "Backoff deve ser limitado a 60 s.");
+    Console.WriteLine($"      Servidor={AdbManager.ServerVersion}");
     return Task.CompletedTask;
 }
 
