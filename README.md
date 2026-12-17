@@ -1,12 +1,18 @@
-# PC Monitor USB 2.3.3
-
-The Android panel now follows the Windows accent color automatically. Cards, headings, tabs and buttons use matching dark shades; text contrast and temperature warning colors are preserved. Changes arrive through the existing authenticated USB configuration refresh (about 10–15 seconds). The last color is retained offline and after rotation. No new permissions, network ports or dependencies are required.
-
-Windows color detection uses [DwmGetColorizationColor](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmgetcolorizationcolor). If detection is unavailable, the panel uses its original cyan accent.
+# PC Monitor USB 2.5
 
 [Português (Brasil)](README.pt-BR.md)
 
-PC Monitor USB turns a compatible Android phone into a lightweight USB hardware display and control panel for Windows. Normal operation requires no Wi-Fi, internet connection, cloud service, account, telemetry, or subscription.
+PC Monitor USB turns a compatible Android phone into a lightweight USB hardware display, **now-playing screen and home-made Stream Deck** for Windows. Normal operation requires no Wi-Fi, internet connection, cloud service, account, telemetry, or subscription.
+
+## What's new in 2.5
+
+- **MEDIA tab:** see what is playing on the PC (Spotify, browsers, VLC… any app that uses the Windows media controls) with album art, title, artist, progress, previous / play-pause / next, mute and a Windows volume slider.
+- **DECK tab:** a configurable button grid with icons and colors, up to 8 swipeable pages and 3×2 to 6×3 layouts. Tap **EDIT** to choose each button's action, label, icon, color and position directly on the phone.
+- **Buttons editor on Windows:** create up to 12 custom buttons that open a program, open a website, or send a keyboard shortcut you **record by pressing it**. Free keys F13–F24 for OBS/Discord/games, 32 icons shared with the phone, **Test on this PC**, live validation and undo.
+- **Dedicated panel mode (PCMonitorOS):** the phone can boot straight into the panel as its home screen, with a PIN-protected admin menu and a staged, reversible debloat. See [docs/PCMONITOROS.md](docs/PCMONITOROS.md).
+- Cleaner typography (tabular digits that do not jump), dark tab bar, server/phone status in the Windows header and grouped settings.
+
+The full list is in the [CHANGELOG](CHANGELOG.md).
 
 ## Main features
 
@@ -14,8 +20,9 @@ PC Monitor USB turns a compatible Android phone into a lightweight USB hardware 
 - GPU temperature, hotspot, usage, core/VRAM clocks, VRAM, power, and fan readings when available.
 - RAM, optional network throughput, and disk activity.
 - Real foreground-game FPS measured through the embedded official PresentMon console component; no estimated or invented FPS.
-- Separate, responsive Monitor and Control modes in portrait and landscape.
-- Media, volume, desktop, Task Manager, Steam, AMD Software, and locally configured allowlisted actions.
+- Three modes on the phone — **Monitor**, **Media** and **Deck** — in portrait and landscape.
+- Media, volume, desktop, screenshot, task view, lock, Explorer, Calculator, Settings, Task Manager, Steam, AMD Software, and up to 12 custom allowlisted actions.
+- The panel follows the Windows accent color automatically.
 - Automatic USB detection, `adb reverse`, APK installation/update, and app launch after initial authorization.
 - Local-only server bound to `127.0.0.1`.
 - English and Brazilian Portuguese on Windows and Android.
@@ -25,13 +32,13 @@ PC Monitor USB turns a compatible Android phone into a lightweight USB hardware 
 
 The images below were captured in landscape orientation from the release APK running on a real Samsung Galaxy J4 Core. Sensor readings are live examples and vary by computer and workload.
 
-| Monitor | Control |
+| Monitor | Deck |
 | --- | --- |
-| <img src="docs/screenshots/monitor-landscape.png" alt="Monitor mode in landscape orientation" width="680"> | <img src="docs/screenshots/control-landscape.png" alt="Control mode in landscape orientation" width="680"> |
+| <img src="docs/screenshots/monitor-landscape.png" alt="Monitor mode in landscape orientation" width="680"> | <img src="docs/screenshots/deck-landscape.png" alt="Deck mode with icon buttons" width="680"> |
 
-| Display options | Disconnected / Wake-on-LAN |
+| Deck — edit mode | Disconnected / Wake-on-LAN |
 | --- | --- |
-| <img src="docs/screenshots/display-options-landscape.png" alt="Brightness and screen-protection options in landscape orientation" width="680"> | <img src="docs/screenshots/wake-on-lan-landscape.png" alt="Disconnected Wake-on-LAN screen in landscape orientation" width="680"> |
+| <img src="docs/screenshots/deck-edit-landscape.png" alt="Deck edit mode with grid, page and reset tools" width="680"> | <img src="docs/screenshots/wake-on-lan-landscape.png" alt="Disconnected Wake-on-LAN screen in landscape orientation" width="680"> |
 
 See the [complete Android interface gallery](docs/ANDROID-GALLERY.md) for descriptions of every screen.
 
@@ -61,10 +68,21 @@ The **Sensors** page lists hardware, sensor type, value, and stable identifiers.
 
 On systems where CPU temperature, clock, or power needs lower-level access, **Extend sensor support** can download the official PawnIO installer after explicit confirmation and SHA-256 verification. PC Monitor USB never restarts the computer automatically.
 
+The **Buttons** page is the Stream Deck editor. The list on the left shows every button with its icon and state (**on phone**, **off** or **check**); the editor on the right shows a phone preview and lets you:
+
+1. Click **+ New custom button**.
+2. Choose **Open program** (Browse… an `.exe` or Start-menu `.lnk`), **Open website** (`https://` or `steam://`; the label becomes the site name) or **Keyboard shortcut** (click the box and press the keys; **Free key ▾** offers F13–F24).
+3. Pick one of the 32 icons, press **Test on this PC**, then **Save buttons** (or Ctrl+S). The phone receives the new buttons within a few seconds.
+
+<img src="docs/screenshots/windows-buttons.png" alt="Windows Buttons tab: button list and editor" width="760">
+
+Position, color and pages are arranged on the phone (**DECK › EDIT**). Paths, URLs and shortcuts stay on the PC; the phone only sends the button ID.
+
 ## Android panel
 
 - **Monitor** prioritizes detailed CPU/GPU/RAM/VRAM data.
-- **Control** keeps a compact live summary and uses the remaining space for large, aligned buttons.
+- **Media** shows what is playing on the PC with art, progress, transport controls, mute and volume. Without a media session it shows `--` and a hint.
+- **Deck** shows the configurable button grid; the line above it shows the current song or a CPU/GPU/RAM summary. Long-press or use **EDIT** to change a button; swipe sideways to change pages.
 - Portrait and landscape have independent layouts.
 - The `⋮` menu controls activity-only brightness and optional screen protection.
 - If communication is lost, stale values are replaced with `--` and visually dimmed.
@@ -95,7 +113,7 @@ On the MSI B550M PRO-VDH WIFI, confirm under **Settings > Advanced > Wake Up Eve
 
 ## Security
 
-The phone sends only allowlisted command IDs. It cannot submit arbitrary executable paths, PowerShell, CMD, or shell commands. Custom action targets are stored and validated on Windows.
+The phone sends only allowlisted command IDs. It cannot submit arbitrary executable paths, PowerShell, CMD, or shell commands. Custom action targets are stored and validated on Windows. Media control accepts only `play_pause`, `next` and `previous`; volume accepts only 0–100 or mute, with rate limits. **Test on this PC** exists only in the local Windows window.
 
 The HTTP server listens only on `127.0.0.1`; USB transport uses authenticated ADB reverse. Every `/api/*` endpoint requires a temporary 192-bit token that is regenerated whenever the Windows server starts. Requests have strict body-size limits, commands are rate-limited, and duplicate or invalid tokens are rejected. There is no public binding, router port forwarding, UPnP, analytics, or telemetry.
 
@@ -107,7 +125,7 @@ When automatic startup is enabled, the elevated scheduled task points to a prote
 
 ## Compatibility
 
-- Windows 10/11 x64.
+- Windows 10 version 1809 or later / Windows 11, x64 (the Media tab uses the Windows media session API).
 - AMD, Intel, or NVIDIA hardware supported by LibreHardwareMonitor.
 - Android 5.0/API 21 or later; Android 8.1 Go is a primary target.
 - No Android Studio or separate ADB installation is required for normal use.
@@ -125,10 +143,12 @@ Exact sensor availability depends on the motherboard, GPU, firmware, and driver.
 Windows requires the .NET 8 SDK:
 
 ```powershell
-dotnet publish Windows\PCMonitorServer\PCMonitorServer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o Release-v2.3.3
+dotnet publish Windows\PCMonitorServer\PCMonitorServer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o Release-v2.5.1
 ```
 
-Android requires JDK 17, Gradle 8.2.1, and Android SDK 34. Run `assembleRelease`, then align and sign the APK.
+Tests (unit, local API and a Windows UI test that saves a recorded shortcut): `dotnet run --project Windows\PCMonitorServer.Tests -c Release`.
+
+Android requires JDK 17, Gradle 8.x, and Android SDK 34. Run `assembleRelease`; signing reads a local `signing.properties` that is never committed. The APK and the Windows server must share the same major.minor version (for example 2.5.x).
 
 ## Project structure
 

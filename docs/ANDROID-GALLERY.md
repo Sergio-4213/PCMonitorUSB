@@ -10,11 +10,19 @@ All gallery images use the landscape layout.
 
 Monitor mode prioritizes the live CPU, GPU, RAM, and VRAM readings, including temperatures, usage, clocks, power, hotspot, and fan data when the connected hardware exposes them.
 
-## Control mode
+## Media mode
 
-<img src="screenshots/control-landscape.png" alt="Control mode in landscape orientation" width="960">
+Media mode shows what is playing on the PC: album art, app name, title, artist, album, progress, previous / play-pause / next, mute and the Windows volume slider. With nothing playing it shows `--` and a hint. (No screenshot here to avoid publishing third-party album art.)
 
-Control mode keeps a compact live hardware summary and gives the available space to large, aligned PC-control buttons. The visible buttons follow the allowlist configured in the Windows application.
+## Deck mode
+
+<img src="screenshots/deck-landscape.png" alt="Deck mode with icon buttons" width="960">
+
+Deck mode is a configurable button grid. The line above the grid shows the current song or a CPU/GPU/RAM summary. Actions are registered on the PC; the phone arranges them.
+
+<img src="screenshots/deck-edit-landscape.png" alt="Deck edit mode" width="960">
+
+In **EDIT** mode every slot shows a dashed border: tap one to choose its action, label, icon and color or move it, and use the tools row to change the grid (3×2 to 6×3), add/remove pages or reset to the PC's buttons.
 
 ## Display options and disconnected PC
 
@@ -31,6 +39,7 @@ The display menu changes only the current Activity brightness and toggles the su
 Estas imagens foram capturadas na orientação horizontal do APK de lançamento executando em um Samsung Galaxy J4 Core (SM-J410G) real. Os valores dos sensores são exemplos ao vivo e variam naturalmente conforme o computador e a carga de trabalho.
 
 - **Monitor:** prioriza os sensores detalhados de CPU, GPU, RAM e VRAM.
-- **Controle:** mantém um resumo ao vivo e exibe botões grandes e alinhados, conforme a lista permitida configurada no Windows.
+- **Mídia:** mostra o que está tocando no PC com capa, progresso, controles, mudo e volume.
+- **Deck:** grade de botões configurável; em **EDITAR** cada botão pode ter ação, nome, ícone, cor e posição próprios, com várias páginas.
 - **Opções de tela:** permite escolher o brilho da Activity e ativar o deslocamento discreto de proteção.
 - **Ligar computador:** substitui os valores antigos quando o USB está desconectado e o Wake-on-LAN foi configurado.

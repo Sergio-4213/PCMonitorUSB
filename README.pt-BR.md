@@ -1,12 +1,18 @@
-# PC Monitor USB 2.3.3
-
-O painel Android acompanha automaticamente a cor de destaque do Windows. Cartões, títulos, abas e botões usam tons escuros dessa cor, preservando a legibilidade dos textos e as cores de alerta de temperatura. As mudanças chegam pela atualização de configurações do USB autenticado (cerca de 10–15 segundos). A última cor fica salva ao desconectar e é mantida durante a rotação. Não são necessárias novas permissões, portas de rede ou bibliotecas.
-
-A detecção utiliza [DwmGetColorizationColor](https://learn.microsoft.com/en-us/windows/win32/api/dwmapi/nf-dwmapi-dwmgetcolorizationcolor). Se a leitura não estiver disponível, o painel utiliza o destaque ciano original.
+# PC Monitor USB 2.5
 
 [English](README.md)
 
-O PC Monitor USB transforma um celular Android compatível em um painel leve de monitoramento e controle do Windows por USB. O funcionamento normal não depende de Wi-Fi, internet, nuvem, conta, telemetria ou assinatura.
+O PC Monitor USB transforma um celular Android compatível em um painel leve de monitoramento, **tela do que está tocando e Stream Deck caseiro** para o Windows, por USB. O funcionamento normal não depende de Wi-Fi, internet, nuvem, conta, telemetria ou assinatura.
+
+## Novidades da versão 2.5
+
+- **Aba MÍDIA:** mostra o que está tocando no PC (Spotify, navegador, VLC… qualquer app que use o controle de mídia do Windows) com capa, título, artista, progresso, anterior / tocar-pausar / próxima, mudo e volume do Windows.
+- **Aba DECK:** grade de botões configurável com ícones e cores, até 8 páginas (deslize para os lados) e grades de 3×2 a 6×3. Em **EDITAR** você escolhe ação, nome, ícone, cor e posição de cada botão no próprio celular.
+- **Editor de botões no Windows:** até 12 botões personalizados que abrem um programa, um site ou enviam um atalho de teclado **gravado pressionando as teclas**. Teclas livres F13–F24 para OBS/Discord/jogos, 32 ícones iguais aos do celular, **Testar no PC**, verificação em tempo real e desfazer.
+- **Modo painel dedicado (PCMonitorOS):** o celular pode iniciar direto no painel como tela inicial, com menu administrativo protegido por PIN e debloat reversível em etapas. Veja [docs/PCMONITOROS.md](docs/PCMONITOROS.md).
+- Tipografia mais limpa (números que não "pulam"), barra de abas escura, status do servidor e do celular no cabeçalho do Windows e configurações organizadas em seções.
+
+A lista completa está no [CHANGELOG](CHANGELOG.md).
 
 ## Principais recursos
 
@@ -14,8 +20,9 @@ O PC Monitor USB transforma um celular Android compatível em um painel leve de 
 - Temperatura, hotspot, uso, clocks do núcleo e da VRAM, memória, potência e ventoinha da GPU, quando disponíveis.
 - RAM, tráfego de rede opcional e atividade do disco.
 - FPS real do jogo em primeiro plano medido pelo componente oficial PresentMon incorporado; nenhum FPS estimado ou inventado.
-- Modos Monitor e Controle separados e adaptados para as orientações vertical e horizontal.
-- Controles de mídia, volume, área de trabalho, Gerenciador de Tarefas, Steam, AMD Software e ações configuradas localmente.
+- Três modos no celular — **Monitor**, **Mídia** e **Deck** — nas orientações vertical e horizontal.
+- Mídia, volume, área de trabalho, captura de tela, visão de tarefas, bloqueio, Explorador, Calculadora, Configurações, Gerenciador de Tarefas, Steam, AMD Software e até 12 ações personalizadas permitidas.
+- O painel acompanha automaticamente a cor de destaque do Windows.
 - Detecção USB, `adb reverse`, instalação/atualização do APK e abertura automática após a autorização inicial.
 - Servidor local restrito a `127.0.0.1`.
 - Interface em português do Brasil e inglês no Windows e no Android.
@@ -25,13 +32,13 @@ O PC Monitor USB transforma um celular Android compatível em um painel leve de 
 
 As imagens abaixo foram capturadas na orientação horizontal do APK de lançamento em execução em um Samsung Galaxy J4 Core real. Os valores dos sensores são exemplos ao vivo e variam conforme o computador e a carga de trabalho.
 
-| Monitor | Controle |
+| Monitor | Deck |
 | --- | --- |
-| <img src="docs/screenshots/monitor-landscape.png" alt="Modo Monitor na orientação horizontal" width="680"> | <img src="docs/screenshots/control-landscape.png" alt="Modo Controle na orientação horizontal" width="680"> |
+| <img src="docs/screenshots/monitor-landscape.png" alt="Modo Monitor na orientação horizontal" width="680"> | <img src="docs/screenshots/deck-landscape.png" alt="Modo Deck com botões e ícones" width="680"> |
 
-| Opções da tela | Desconectado / Wake-on-LAN |
+| Deck — modo de edição | Desconectado / Wake-on-LAN |
 | --- | --- |
-| <img src="docs/screenshots/display-options-landscape.png" alt="Opções de brilho e proteção na orientação horizontal" width="680"> | <img src="docs/screenshots/wake-on-lan-landscape.png" alt="Tela horizontal para ligar o computador" width="680"> |
+| <img src="docs/screenshots/deck-edit-landscape.png" alt="Modo de edição do Deck com grade, páginas e padrão" width="680"> | <img src="docs/screenshots/wake-on-lan-landscape.png" alt="Tela horizontal para ligar o computador" width="680"> |
 
 Consulte a [galeria completa da interface Android](docs/ANDROID-GALLERY.md) para ver a descrição de cada tela.
 
@@ -61,10 +68,21 @@ A página **Sensores** lista hardware, tipo, valor e identificadores estáveis. 
 
 Em computadores nos quais a temperatura, o clock ou a potência da CPU exigem acesso de baixo nível, **Ampliar suporte aos sensores** pode baixar o instalador oficial do PawnIO após confirmação explícita e verificação do SHA-256. O PC Monitor USB nunca reinicia o computador automaticamente.
 
+A página **Botões** é o editor do Stream Deck. A lista à esquerda mostra cada botão com ícone e estado (**no celular**, **desligado** ou **verificar**); o editor à direita mostra uma prévia como no celular e permite:
+
+1. Clicar em **+ Novo botão personalizado**.
+2. Escolher **Abrir programa** (Procurar… um `.exe` ou atalho `.lnk` do Menu Iniciar), **Abrir site** (`https://` ou `steam://`; o nome vira o do site) ou **Atalho de teclado** (clique na caixa e pressione as teclas; **Tecla livre ▾** oferece F13–F24).
+3. Escolher um dos 32 ícones, clicar em **Testar no PC** e depois em **Salvar botões** (ou Ctrl+S). O celular recebe os botões novos em alguns segundos.
+
+<img src="docs/screenshots/windows-buttons.png" alt="Aba Botões do Windows: lista e editor de botões" width="760">
+
+Posição, cor e páginas são arrumadas no celular (**DECK › EDITAR**). Caminhos, sites e atalhos ficam no PC; o celular só envia o identificador do botão.
+
 ## Painel Android
 
 - **Monitor** prioriza informações detalhadas de CPU, GPU, RAM e VRAM.
-- **Controle** mantém um resumo ao vivo e usa o espaço restante para botões grandes e alinhados.
+- **Mídia** mostra o que está tocando no PC com capa, progresso, controles, mudo e volume. Sem mídia ativa, mostra `--` e uma dica.
+- **Deck** mostra a grade de botões configurável; a linha acima mostra a música atual ou um resumo de CPU, GPU e RAM. Toque longo ou **EDITAR** para alterar um botão; deslize para os lados para trocar de página.
 - As orientações vertical e horizontal possuem layouts próprios.
 - O menu `⋮` controla somente o brilho da tela do aplicativo e o modo opcional de proteção.
 - Se a comunicação for perdida, os valores antigos são substituídos por `--` e ficam visualmente escurecidos.
@@ -95,7 +113,7 @@ Na MSI B550M PRO-VDH WIFI, confirme em **Settings > Advanced > Wake Up Event Set
 
 ## Segurança
 
-O celular envia somente IDs de comandos permitidos. Ele não pode enviar caminhos arbitrários, PowerShell, CMD ou comandos de shell. Os destinos de ações personalizadas ficam armazenados e são validados no Windows.
+O celular envia somente IDs de comandos permitidos. Ele não pode enviar caminhos arbitrários, PowerShell, CMD ou comandos de shell. Os destinos de ações personalizadas ficam armazenados e são validados no Windows. O controle de mídia aceita somente `play_pause`, `next` e `previous`; o volume aceita apenas 0–100 ou mudo, com limite de frequência. **Testar no PC** existe somente na janela local do Windows.
 
 O servidor HTTP escuta somente em `127.0.0.1`; o transporte USB usa ADB reverse autenticado. Todos os endpoints `/api/*` exigem um token temporário de 192 bits, recriado sempre que o servidor Windows é iniciado. As requisições possuem limite rígido de tamanho, os comandos têm limitação de frequência e tokens duplicados ou inválidos são rejeitados. Não há exposição pública, encaminhamento de portas no roteador, UPnP, analytics ou telemetria.
 
@@ -107,7 +125,7 @@ Quando a inicialização automática é ativada, a tarefa elevada aponta para um
 
 ## Compatibilidade
 
-- Windows 10/11 x64.
+- Windows 10 versão 1809 ou superior / Windows 11, x64 (a aba Mídia usa a API de sessões de mídia do Windows).
 - Hardware AMD, Intel ou NVIDIA compatível com o LibreHardwareMonitor.
 - Android 5.0/API 21 ou superior; o Android 8.1 Go é um dos alvos principais.
 - O uso normal não exige Android Studio nem instalação separada do ADB.
@@ -125,9 +143,11 @@ A disponibilidade exata dos sensores depende da placa-mãe, GPU, firmware e driv
 O Windows exige o SDK do .NET 8:
 
 ```powershell
-dotnet publish Windows\PCMonitorServer\PCMonitorServer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o Release-v2.3.3
+dotnet publish Windows\PCMonitorServer\PCMonitorServer.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o Release-v2.5.1
 ```
 
-O Android exige JDK 17, Gradle 8.2.1 e Android SDK 34. Execute `assembleRelease` e depois alinhe e assine o APK.
+Testes (unidade, API local e um teste de interface do Windows que salva um atalho gravado): `dotnet run --project Windows\PCMonitorServer.Tests -c Release`.
+
+O Android exige JDK 17, Gradle 8.x e Android SDK 34. Execute `assembleRelease`; a assinatura lê um `signing.properties` local que nunca vai para o repositório. O APK e o servidor Windows precisam ter a mesma versão principal (por exemplo 2.5.x).
 
 Referências: [ADB reverse](https://developer.android.com/develop/ui/views/layout/webapps/access-local-server), [Android Debug Bridge](https://developer.android.com/tools/adb), [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor), [documentação do console PresentMon](https://github.com/GameTechDev/PresentMon/blob/main/README-ConsoleApplication.md), [comportamento do Wake-on-LAN no Windows](https://learn.microsoft.com/en-us/troubleshoot/windows-client/setup-upgrade-and-drivers/wake-on-lan-feature) e [manual da MSI B550M PRO-VDH WIFI](https://download.msi.com/archive/mnu_exe/mb/B550MPRO-VDHWIFI_B550MPRO-VDHWIFI6.pdf).
